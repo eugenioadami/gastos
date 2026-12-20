@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "6";
+const VERSION = "7";
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
   const n = +(sessionStorage.getItem("mg-reload") || 0);
@@ -795,8 +795,17 @@ function fillInvSelect(isShortcut) {
     [-3, -2, -1, 0, 1].map(k => { const ym = addM(o, k); return `<option value="${ym}">Fatura de ${ymLabel(ym)} (vence ${ddmm(dueDate(c, ym))})</option>`; }).join("");
   $("i-inv").value = isShortcut ? "" : addM(o, -1);
 }
+/* "Loja - Parcela 3/10", "LOJA PARC 03/10", "Loja (3/10)", "Loja 3 de 10" → parcela 3 de 10 */
+function splitParc(desc) {
+  const m = desc.match(/\s*[-–—(]*\s*(parcela|parc\.?|pc)?\s*(\d{1,2})\s*(\/|\bde\b)\s*(\d{1,2})\s*\)?\s*$/i);
+  if (!m || m.index === 0) return null;
+  const i = +m[2], n = +m[4];
+  if (!(n >= 2 && n <= 48 && i >= 1 && i <= n)) return null;
+  return { i, n, base: desc.slice(0, m.index).replace(/[\s\-–—]+$/, "").trim() };
+}
+const parcKey = (pay, base, n, each, start) => [pay, nk(base), n, each.toFixed(2), start].join("|");
 function preview() {
-  const box = $("iprev"), card = $("i-card").value;
+  const box = $("iprev"), card = $("i-card").value, inv = $("i-inv").value;
   const valid = imp.filter(r => r.date && isFinite(r.amount) && r.amount !== 0);
   const PAG = /^pagamento|pagamento (recebido|efetuado|de fatura)|^pgto|estorno|cr[eé]dito de/i;
   const buys = valid.filter(r => !PAG.test(r.desc));
@@ -805,25 +814,43 @@ function preview() {
   const have = new Map();                       // quantas vezes cada lançamento já existe
   for (const x of S.items) { const k = [x.pay, x.date, x.amount.toFixed(2), (x.desc || "").toLowerCase()].join("|"); have.set(k, (have.get(k) || 0) + 1); }
   let skipPay = valid.length - buys.length, dup = 0, nBen = 0;
-  const norm = t => t.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
-  const match = n => { n = norm(n); return n ? S.cards.find(c => { const m = norm(c.name); return m && (n.includes(m) || m.includes(n)); }) : null; };
-  const ok = [];
+  const match = n => { n = nk(n); return n ? S.cards.find(c => { const m = nk(c.name); return m && (n.includes(m) || m.includes(n)); }) : null; };
+  const parcHave = new Set(S.items.filter(x => x.n > 1 && !x.rec && cardOf(x.pay)).map(x =>
+    parcKey(x.pay, x.desc || "", x.n, Math.floor(x.amount * 100 / x.n) / 100, x.inv || dueYM(cardOf(x.pay), x.date))));
+  const ok = [], used = new Set();
+  let nParc = 0, nFix = 0;
   for (const r of buys) {
     if (Math.sign(r.amount) !== sign) { skipPay++; continue; }
     const amt = Math.abs(r.amount);
     const pay = r.cardName && match(r.cardName)?.id || card;      // o Atalho diz qual cartão foi usado
+    const c = cardOf(pay), pc = c && !c.ben ? splitParc(r.desc) : null;
+    if (pc) {                                                       // compra parcelada: lança a compra inteira, uma vez só
+      const lineInv = inv && pay === card ? inv : dueYM(c, r.date), start = addM(lineInv, -(pc.i - 1));
+      const k = parcKey(pay, pc.base, pc.n, amt, start);
+      // lançamentos antigos desta mesma compra, importados como avulsos ("Loja - Parcela 2/10")
+      const old = S.items.filter(x => !used.has(x.id) && x.pay === pay && (!x.n || x.n === 1) && !x.rec && Math.abs(x.amount - amt) < .005 &&
+        (o => o && o.n === pc.n && nk(o.base) === nk(pc.base))(splitParc(x.desc || "")));
+      old.forEach(x => used.add(x.id)); nFix += old.length;
+      if (parcHave.has(k)) { if (old.length) ok.push({ remove: old.map(x => x.id) }); else dup++; continue; }
+      parcHave.add(k); nParc++;
+      ok.push({ date: r.date, amount: Math.round(amt * pc.n * 100) / 100, desc: pc.base, pay, n: pc.n, inv: start, cat: old[0]?.cat, remove: old.map(x => x.id), each: amt, i: pc.i });
+      continue;
+    }
     const k = [pay, r.date, amt.toFixed(2), r.desc.toLowerCase()].join("|");
     if (have.get(k) > 0) { have.set(k, have.get(k) - 1); dup++; continue; }
     if (cardOf(pay)?.ben) nBen++;
     ok.push({ date: r.date, amount: amt, desc: r.desc, pay });
   }
   imp.ok = ok;
-  const tot = ok.filter(r => !cardOf(r.pay)?.ben).reduce((s, r) => s + r.amount, 0);
-  box.textContent = imp.length ? (ok.length + " lançamentos para importar · " + brl(tot) +
+  const add = ok.filter(r => r.date), tot = add.filter(r => !cardOf(r.pay)?.ben).reduce((s, r) => s + (r.each || r.amount), 0);
+  box.textContent = imp.length ? (add.length + " lançamentos nesta fatura · " + brl(tot) +
+    (nParc ? " · " + nParc + " compras parceladas: as próximas parcelas já entram nas faturas seguintes" : "") +
+    (nFix ? " · " + nFix + " parcelas importadas antes serão corrigidas" : "") +
     (nBen ? " · " + nBen + " do benefício (não contam)" : "") + (skipPay ? " · " + skipPay + " pagamentos/estornos ignorados" : "") + (dup ? " · " + dup + " já existiam" : "") +
     (imp.length - valid.length ? " · " + (imp.length - valid.length) + " linhas não reconhecidas" : "")) : "";
   $("ibtn").disabled = !ok.length;
 }
+const nk = t => norm(t).replace(/[^a-z0-9]/g, "");
 $("mImport").onclick = () => {
   $("setdlg").close(); imp = []; $("i-file").value = ""; $("iprev").textContent = ""; $("ibtn").disabled = true;
   $("i-card").innerHTML = S.cards.filter(c => !c.ben).map(c => `<option value="${esc(c.id)}">Cartão ${esc(c.name)}</option>`).join("") + CASH.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
@@ -842,15 +869,21 @@ $("iform").onsubmit = e => {
   e.preventDefault();
   const card = $("i-card").value, inv = $("i-inv").value, c = cardOf(card);
   const guess = d => /uber|99|posto|combust|estacion/i.test(d) ? "Transporte" : /mercado|supermerc|atacad|carrefour|assa[ií]|p[aã]o de a/i.test(d) ? "Mercado" : /ifood|rest|lanch|padar|caf[eé]|burger|pizza/i.test(d) ? "Alimentação" : /farm|drog|droga|hosp|cl[ií]nica|lab/i.test(d) ? "Saúde" : /netflix|spotify|cinema|ingresso|prime|disney/i.test(d) ? "Lazer" : "Outros";
-  const now = Date.now();
-  for (const r of imp.ok || []) {
-    const it = { id: uid(), amount: r.amount, cat: guess(r.desc), desc: r.desc, date: r.date, pay: r.pay, n: 1, ts: now };
-    if (c && inv && r.pay === card) it.inv = inv;
+  const now = Date.now(), before = S.items.slice(), rows = imp.ok || [];
+  const drop = new Set(rows.flatMap(r => r.remove || []));
+  S.items = S.items.filter(x => !drop.has(x.id));
+  for (const r of rows) {
+    if (!r.date) continue;
+    const it = { id: uid(), amount: r.amount, cat: r.cat || guess(r.desc), desc: r.desc, date: r.date, pay: r.pay, n: r.n || 1, ts: now };
+    if (r.n > 1) it.inv = r.inv;
+    else if (c && inv && r.pay === card) it.inv = inv;
     S.items.push(it);
   }
-  const n = (imp.ok || []).length;
+  const n = rows.filter(r => r.date).length, np = rows.filter(r => r.n > 1).length;
   if (c && inv) cur = inv;
-  $("idlg").close(); save(); toast(n + " lançamentos importados");
+  undoFn = () => { S.items = before; };
+  $("idlg").close(); save();
+  toast(n + " lançamentos importados" + (np ? ", " + np + " parcelados" : "") + (drop.size ? " · " + drop.size + " corrigidos" : ""), true);
 };
 
 /* ===================== investimentos ===================== */
