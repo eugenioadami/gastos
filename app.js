@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "10";
+const VERSION = "11";
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
   const n = +(sessionStorage.getItem("mg-reload") || 0);
@@ -251,8 +251,18 @@ function cardTile(c, i, ap, today) {
     const free = c.limit - cardUsed(c, ap, today);
     foot = `<span class="lim"><i style="width:${Math.min(100, Math.max(0, (1 - free / c.limit) * 100))}%"></i></span><span class="cf">Limite disponível ${brl(free)}</span>`;
   }
+  // mostra a fatura que importa agora: a fechada a pagar; se não houver, a aberta; se tudo zerado, a última que teve compras
+  const ov = invTotal(c, o, ap);
+  let lbl, val, sub = "";
+  if (cl) { lbl = "Fatura fechada · vence " + ddmm(cl.d); val = cl.v; sub = "Aberta (" + ymLabel(o) + "): " + brl(ov); }
+  else if (ov > 0 || !ap.some(p => p.card === c)) { lbl = "Fatura aberta · vence " + ddmm(dueDate(c, o)); val = ov; if (!ap.some(p => p.card === c)) sub = "Nenhuma compra lançada neste cartão"; }
+  else {
+    const last = [...new Set(ap.filter(p => p.card === c && p.ym < o).map(p => p.ym))].sort().pop();
+    lbl = "Fatura aberta · vence " + ddmm(dueDate(c, o)); val = ov;
+    if (last) { lbl = "Fatura de " + ymLabel(last) + (isPaid(c, last) ? " · paga ✓" : " · venceu " + ddmm(dueDate(c, last))); val = invTotal(c, last, ap); sub = "Aberta (" + ymLabel(o) + "): " + brl(ov); }
+  }
   return `<button class="ccard" style="background:linear-gradient(135deg,${GRAD[i % GRAD.length]})" data-card="${esc(c.id)}">
-    <span class="cn">${esc(c.name)}${badge}</span><span class="cl">Fatura aberta · vence ${ddmm(dueDate(c, o))}</span><span class="cv">${brl(invTotal(c, o, ap))}</span>${foot}</button>`;
+    <span class="cn">${esc(c.name)}${badge}</span><span class="cl">${lbl}</span><span class="cv">${brl(val)}</span>${sub ? `<span class="cs">${esc(sub)}</span>` : ""}${foot}</button>`;
 }
 function dueAlerts(ap, today) {
   return S.cards.filter(c => !c.ben).map(c => {
@@ -608,11 +618,21 @@ function openCardSheet(c) {
     const nv = invTotal(c, next, ap);
     if (nv > 0) h += `<div class="kinv"><div><b>Próxima fatura · ${ymLabel(next)}</b><small>Parcelas e contas fixas já lançadas</small></div><strong>${brl(nv)}</strong></div>`;
     if (c.limit > 0) { const u = cardUsed(c, ap, today); h += `<div class="kinv"><div><b>Limite</b><small>Usado ${brl(u)} de ${brl(c.limit)}</small></div><strong class="${c.limit - u < 0 ? "neg" : "pos"}">${brl(c.limit - u)}</strong></div>`; }
+    const yms = [...new Set(ap.filter(p => p.card === c && !p.ben).map(p => p.ym))].filter(ym => ym >= addM(o, -12) && ym <= addM(o, 12)).sort().reverse();
+    if (yms.length) h += `<p class="glbl" style="margin:16px 4px 6px">Faturas deste cartão</p><div class="group">` + yms.map(ym => {
+      const v = invTotal(c, ym, ap), st = ym > o ? "futura" : ym === o ? "aberta" : isPaid(c, ym) ? "paga ✓" : dueDate(c, ym) >= todayStr() ? "fechada" : "já venceu";
+      return `<button class="krow" data-kym="${ym}"><span><b>${ymLabel(ym)}</b><small>vence ${ddmm(dueDate(c, ym))} · ${st}</small></span><strong>${brl(v)}</strong>${ico("i-chev")}</button>`;
+    }).join("") + `</div>`;
+    else h += `<p class="hint card">Nenhuma compra neste cartão ainda. Lance pelo + ou importe a fatura em Ajustes › Importar, no modo “Fatura do cartão”.</p>`;
     $("klist").textContent = "Ver compras da fatura aberta";
   }
   $("kbody").innerHTML = h; openD("kdlg");
 }
-$("kbody").onclick = e => { const b = e.target.closest("[data-kpay]"); if (b) markPaid(kcard.id, b.dataset.kpay); };
+$("kbody").onclick = e => {
+  const y = e.target.closest("[data-kym]");
+  if (y) { $("kdlg").close(); filter = "c:" + kcard.id; cur = y.dataset.kym; return setView("list"); }
+  const b = e.target.closest("[data-kpay]"); if (b) markPaid(kcard.id, b.dataset.kpay);
+};
 $("kedit").onclick = () => { $("kdlg").close(); openCard(kcard); };
 $("klist").onclick = () => { $("kdlg").close(); filter = "c:" + kcard.id; if (!kcard.ben) cur = openYM(kcard); setView("list"); };
 
