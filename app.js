@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "12";
+const VERSION = "13";
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
   const n = +(sessionStorage.getItem("mg-reload") || 0);
@@ -32,6 +32,7 @@ const pad = n => String(n).padStart(2, "0");
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const todayStr = () => { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
 const dim = ym => new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate();
+const mdiff = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));   // meses de a até b
 const addM = (ym, k) => { const d = new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + k, 1); return d.getFullYear() + "-" + pad(d.getMonth() + 1); };
 const ymLabel = ym => MESES[+ym.slice(5, 7) - 1] + "/" + ym.slice(0, 4);
 const ddmm = s => s.slice(8, 10) + "/" + s.slice(5, 7);
@@ -99,11 +100,12 @@ let horizon = addM(NOW(), 24);                         // até onde as contas fi
    kind: var (variável), parc (parcelado), fix (conta fixa), ben (VA/VR, não conta) */
 function one(it, date, kind) {
   const c = cardOf(it.pay);
-  if (!c || c.ben) return [{ ym: date.slice(0, 7), v: it.amount, i: 1, n: 1, card: c || null, ben: !!c?.ben, kind: c?.ben ? "ben" : kind, date, it }];
+  if (!c || c.ben) return [{ ym: date.slice(0, 7), sm: date.slice(0, 7), v: it.amount, i: 1, n: 1, card: c || null, ben: !!c?.ben, kind: c?.ben ? "ben" : kind, date, it }];
   const n = kind === "fix" ? 1 : Math.max(1, it.n | 0), base = (kind !== "fix" && it.inv) || dueYM(c, date);
   const each = Math.floor(it.amount * 100 / n) / 100;
+  const lag = kind === "fix" ? mdiff(date.slice(0, 7), base) : mdiff(date.slice(0, 7), dueYM(c, date));   // meses entre a compra e a fatura
   return Array.from({ length: n }, (_, i) => ({
-    ym: addM(base, i), i: i + 1, n, card: c, date, it,
+    ym: addM(base, i), sm: addM(base, i - lag), i: i + 1, n, card: c, date, it,
     kind: kind === "fix" ? "fix" : n > 1 ? "parc" : "var",
     v: i === n - 1 ? Math.round((it.amount - each * (n - 1)) * 100) / 100 : each
   }));
@@ -115,13 +117,15 @@ function parts(it) {
   return out;
 }
 const allParts = () => S.items.flatMap(parts);
+/* em que mês o gasto conta: no mês da compra (padrão) ou no mês em que a fatura vence */
+const mOf = p => S.basis === "fatura" ? p.ym : p.sm;
 const invTotal = (c, ym, ap) => ap.filter(p => p.card === c && p.ym === ym).reduce((s, p) => s + p.v, 0);
 const isPaid = (c, ym) => !!S.paid[c.id]?.[ym];
 const incOf = ym => S.incomes.filter(r => r.rec ? r.date.slice(0, 7) <= ym && (!r.to || ym <= r.to) : r.date.slice(0, 7) === ym);
 const sum = (a, f) => a.reduce((s, x) => s + f(x), 0);
 
 function stats(ym, ap) {
-  const ps = ap.filter(p => p.ym === ym && !p.ben);
+  const ps = ap.filter(p => mOf(p) === ym && !p.ben);
   const s = { ym, R: sum(incOf(ym), r => r.amount), G: 0, fix: 0, parc: 0, var: 0, card: 0, cash: 0, cashVar: 0, cats: {}, ps };
   for (const p of ps) {
     s.G += p.v; s[p.kind] += p.v;
@@ -244,7 +248,7 @@ function closedInv(c, ap, today) {                     // fatura fechada ainda n
 }
 function cardTile(c, i, ap, today) {
   if (c.ben) {
-    const used = sum(ap.filter(p => p.card === c && p.ym === cur), p => p.v);
+    const used = sum(ap.filter(p => p.card === c && mOf(p) === cur), p => p.v);
     return `<button class="ccard ben" data-card="${esc(c.id)}"><span class="cn">${esc(c.name)}</span><span class="tag">Benefício · não conta nos gastos</span><span class="cl">Usado em ${mLong(cur).toLowerCase()}</span><span class="cv">${brl(used)}</span></button>`;
   }
   const o = openYM(c), cl = closedInv(c, ap, today);
@@ -291,7 +295,8 @@ function backupAlert() {
 
 /* ---------- lançamentos do mês (gastos + receitas) ---------- */
 function entries(ap) {
-  const ps = ap.filter(p => p.ym === cur).map(p => ({ t: "g", p, date: p.date, v: p.v, ts: p.it.ts || 0 }));
+  const fat = filter.startsWith("f:") ? filter.slice(2) : null;     // vendo uma fatura: compras pelo mês da fatura
+  const ps = ap.filter(p => fat ? p.card?.id === fat && p.ym === cur : mOf(p) === cur).map(p => ({ t: "g", p, date: p.date, v: p.v, ts: p.it.ts || 0 }));
   const rs = incOf(cur).map(r => ({ t: "r", r, date: r.rec ? cur + "-" + pad(Math.min(+r.date.slice(8, 10), dim(cur))) : r.date, v: r.amount, ts: 0 }));
   return ps.concat(rs).sort((a, b) => b.date.localeCompare(a.date) || b.ts - a.ts);
 }
@@ -318,7 +323,7 @@ function dayLabel(d, short) {
 /* todas as compras parceladas que ainda têm parcelas a pagar a partir do mês visto */
 function openParc(from) {
   return S.items.filter(x => !x.rec && (x.n | 0) > 1).map(x => {
-    const ps = one(x, x.date, "var"), left = ps.filter(p => p.ym >= from);
+    const ps = one(x, x.date, "var"), left = ps.filter(p => mOf(p) >= from);
     if (!left.length) return null;
     return { x, c: ps[0].card, now: left[0], last: ps[ps.length - 1], left: sum(left, p => p.v), nLeft: left.length };
   }).filter(Boolean).sort((a, b) => a.last.ym.localeCompare(b.last.ym) || b.left - a.left);
@@ -326,13 +331,13 @@ function openParc(from) {
 function parcPanel() {
   const L = openParc(cur);
   if (!L.length) return `<div class="panel" style="margin-top:14px">${empty("Nenhuma compra parcelada em aberto", "Ao lançar um gasto no cartão, escolha o número de parcelas. Na importação da fatura, linhas como “Parcela 3/10” viram parcelas automaticamente.")}</div>`;
-  const mes = sum(L.filter(l => l.now.ym === cur), l => l.now.v), tot = sum(L, l => l.left), end = L[L.length - 1].last.ym;
+  const mes = sum(L.filter(l => mOf(l.now) === cur), l => l.now.v), tot = sum(L, l => l.left), end = L[L.length - 1].last.ym;
   return `<div class="ptop"><div><small>Parcelas em ${esc(mLong(cur).toLowerCase())}</small><b>${brl(mes)}</b></div><div><small>Falta pagar</small><b>${brl(tot)}</b></div><div><small>Acabam em</small><b>${ymLabel(end)}</b></div></div>
     <p class="day"><span>${L.length} compra${L.length > 1 ? "s" : ""} parcelada${L.length > 1 ? "s" : ""} em aberto</span><span></span></p>
     <div class="panel">${L.map(l => {
-      const x = l.x, ip = l.now.ym === cur ? l.now.i : l.now.i - 1, pct = Math.round(ip / x.n * 100);
+      const x = l.x, ip = mOf(l.now) === cur ? l.now.i : l.now.i - 1, pct = Math.round(ip / x.n * 100);
       return `<button class="row prow" data-id="${esc(x.id)}">${catIco(x.cat)}<span class="mid"><b>${esc(x.desc || x.cat)}</b>
-        <small><span class="tg">${l.now.ym === cur ? l.now.i : "próx. " + l.now.i}/${x.n}</span> ${esc(l.c?.name || "")} · ${x.n}x de ${brl(l.now.v)} · até ${ymLabel(l.last.ym)}</small>
+        <small><span class="tg">${mOf(l.now) === cur ? l.now.i : "próx. " + l.now.i}/${x.n}</span> ${esc(l.c?.name || "")} · ${x.n}x de ${brl(l.now.v)} · até ${ymLabel(l.last.ym)}</small>
         <span class="pbar"><i style="width:${pct}%"></i></span></span><span class="pv"><strong>${brl(l.left)}</strong><small>faltam ${l.nLeft}</small></span></button>`;
     }).join("")}</div>`;
 }
@@ -340,6 +345,7 @@ function renderList(ap) {
   const s = stats(cur, ap), q = norm($("q").value.trim());
   $("lsum").innerHTML = `<div><small>Entrou</small><b class="pos">${brl(s.R)}</b></div><div><small>Saiu</small><b>${brl(s.G)}</b></div><div><small>Saldo</small><b class="${s.R - s.G < 0 ? "neg" : ""}">${brl(s.R - s.G)}</b></div>`;
   const F = [["all", "Tudo"], ["out", "Gastos"], ["inc", "Receitas"], ["fix", "Contas fixas"], ["parc", "Parcelas" + ((k => k ? " (" + k + ")" : "")(openParc(cur).length))], ...S.cards.map(c => ["c:" + c.id, c.name]), ["cash", "Pix, débito e dinheiro"]];
+  if (filter.startsWith("f:") && cardOf(filter.slice(2))) F.unshift([filter, "Fatura " + cardOf(filter.slice(2)).name + " · " + ymLabel(cur)]);
   if (!F.some(f => f[0] === filter)) filter = "all";
   $("filters").innerHTML = F.map(([k, l]) => `<button aria-pressed="${filter === k}" data-f="${esc(k)}">${esc(l)}</button>`).join("");
   { const fb = $("filters"), on = fb.querySelector("[aria-pressed=true]"); if (on) fb.scrollLeft = Math.max(0, on.offsetLeft - fb.offsetLeft - 16); }
@@ -348,7 +354,7 @@ function renderList(ap) {
     if (filter === "inc") return e.t === "r";
     if (e.t === "r") return false;
     const p = e.p;
-    return filter === "out" ? true : filter === "fix" ? p.kind === "fix" : filter === "parc" ? p.kind === "parc" : filter === "cash" ? !p.card : p.card?.id === filter.slice(2);
+    return filter === "out" ? true : filter === "fix" ? p.kind === "fix" : filter === "parc" ? p.kind === "parc" : filter === "cash" ? !p.card : filter.startsWith("f:") ? true : p.card?.id === filter.slice(2);
   });
   if (filter === "parc" && !q) { $("list").innerHTML = parcPanel(); return; }
   if (q) es = es.filter(e => norm(e.t === "r" ? (e.r.desc || "receita") : (e.p.it.desc || "") + " " + e.p.it.cat).includes(q));
@@ -408,7 +414,7 @@ function renderPlan(ap, M) {
   const fut = Array.from({ length: 6 }, (_, i) => { const ym = addM(now, i + 1), s = stats(ym, ap); return { ym, s, c: s.fix + s.parc }; });
   const fmx = Math.max(1, ...fut.map(f => f.c));
   let lastParc = "";
-  for (let i = 1; i <= 36; i++) { const ym = addM(now, i); if (ap.some(p => p.ym === ym && p.kind === "parc")) lastParc = ym; }
+  for (let i = 1; i <= 36; i++) { const ym = addM(now, i); if (ap.some(p => mOf(p) === ym && p.kind === "parc")) lastParc = ym; }
   $("future").innerHTML = `<p class="legend"><span class="sw fx"></span>Contas fixas <span class="sw pc"></span>Parcelas</p>` +
     fut.map(f => `<div class="hrow"><span>${ymLabel(f.ym)}</span><div class="hb"><i style="width:${f.s.fix / fmx * 100}%;background:var(--fix)"></i><i style="width:${f.s.parc / fmx * 100}%;background:var(--parc)"></i></div><em>${brl(f.c)}</em></div>`).join("") +
     `<p class="note">${lastParc ? "Suas parcelas atuais terminam em " + ymLabel(lastParc) + "." : "Nenhuma parcela em aberto."}</p>`;
@@ -498,7 +504,8 @@ function updHint() {
   const rec = $("rec").checked, n = rec ? 1 : nInst, d = $("date").value || todayStr();
   const ym = !rec && editing?.inv && editing.pay === c.id ? editing.inv : dueYM(c, d), v = cents() / 100;
   $("invHint").textContent = (rec ? "Todo mês na fatura, a partir de " : "Entra na fatura de ") + mLong(ym).toLowerCase() + "/" + ym.slice(0, 4) + " (vence " + ddmm(dueDate(c, ym)) + ")" +
-    (n > 1 ? ". " + n + "x de " + brl(v / n) + ", até " + ymLabel(addM(ym, n - 1)) + "." : ".");
+    (n > 1 ? ". " + n + "x de " + brl(v / n) + ", até " + ymLabel(addM(ym, n - 1)) + "." : ".") +
+    (!rec && S.basis !== "fatura" ? " Conta como gasto de " + mLong(d.slice(0, 7)).toLowerCase() + "." : "");
 }
 $("segG").onclick = () => { mode = "g"; openSheet("g"); };
 $("segR").onclick = () => { mode = "r"; const v = cents(); openSheet("r"); if (v) setAmt(v / 100); };
@@ -640,11 +647,11 @@ function openCardSheet(c) {
 }
 $("kbody").onclick = e => {
   const y = e.target.closest("[data-kym]");
-  if (y) { $("kdlg").close(); filter = "c:" + kcard.id; cur = y.dataset.kym; return setView("list"); }
+  if (y) { $("kdlg").close(); filter = "f:" + kcard.id; cur = y.dataset.kym; return setView("list"); }
   const b = e.target.closest("[data-kpay]"); if (b) markPaid(kcard.id, b.dataset.kpay);
 };
 $("kedit").onclick = () => { $("kdlg").close(); openCard(kcard); };
-$("klist").onclick = () => { $("kdlg").close(); filter = "c:" + kcard.id; if (!kcard.ben) cur = openYM(kcard); setView("list"); };
+$("klist").onclick = () => { $("kdlg").close(); filter = kcard.ben ? "c:" + kcard.id : "f:" + kcard.id; if (!kcard.ben) cur = openYM(kcard); setView("list"); };
 
 /* ---------- cadastro de cartão ---------- */
 let editCard = null;
@@ -688,6 +695,7 @@ $("cdel").onclick = async () => {
 /* ---------- ajustes ---------- */
 function openSettings() {
   const now = NOW();
+  $("basis").checked = S.basis !== "fatura";
   $("setCards").innerHTML = S.cards.map(c => `<button class="row" data-editcard="${esc(c.id)}"><span class="mid"><b>${esc(c.name)}</b><small>${c.ben ? "Vale alimentação/refeição" : "Fecha dia " + c.close + " · vence dia " + c.due + (c.limit ? " · limite " + brl(c.limit) : "")}</small></span>${ico("i-chev")}</button>`).join("") +
     `<button class="row add" data-editcard="">${ico("i-plus")}<span>Adicionar cartão</span></button>`;
   const incs = S.incomes.filter(r => r.rec && (!r.to || r.to >= now)), fx = S.items.filter(x => x.rec && (!x.to || x.to >= now));
@@ -779,7 +787,7 @@ function tips(ap, M) {
   if (next.parc > 0 && R) {
     const p = next.parc / R * 100;
     let free = "";
-    for (let i = 2; i <= 36; i++) { const ym = addM(now, i); if (!ap.some(q => q.ym === ym && q.kind === "parc")) { free = ym; break; } }
+    for (let i = 2; i <= 36; i++) { const ym = addM(now, i); if (!ap.some(q => mOf(q) === ym && q.kind === "parc")) { free = ym; break; } }
     out.push([p > 15 ? "warn" : "info", "Parcelas: " + Math.round(p) + "% da receita do próximo mês", (p > 15 ? "Evite novas compras parceladas por enquanto. " : "") + (free ? "A partir de " + ymLabel(free) + " as parcelas atuais acabam e sobram mais " + brl(next.parc) + " por mês." : "")]);
   }
   // cartões
@@ -1067,6 +1075,7 @@ function preview() {
   $("ibtn").disabled = !ok.length; renderLog();
 }
 const nk = t => norm(t).replace(/[^a-z0-9]/g, "");
+$("basis").onchange = e => { S.basis = e.target.checked ? "compra" : "fatura"; save(); toast(e.target.checked ? "Cartão conta no mês da compra" : "Cartão conta no mês em que a fatura vence"); };
 $("mImport").onclick = () => {
   $("setdlg").close(); imp = []; $("i-file").value = ""; $("iprev").textContent = ""; $("idet").hidden = true; $("ibtn").disabled = true; setImpMode("card");
   $("i-card").innerHTML = S.cards.filter(c => !c.ben).map(c => `<option value="${esc(c.id)}">Cartão ${esc(c.name)}</option>`).join("") + CASH.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
