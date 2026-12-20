@@ -398,3 +398,5 @@ button.vdet { width: 100%; text-align: left; font: inherit; color: inherit; back
 .mli .dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .mcats { padding: 4px 0; }
 .mdlg .switch.atip { margin-top: 6px; }
+
+.fhead .fpay { width: 100%; margin-top: 10px; height: 42px; background: var(--ink); color: var(--bg); }

@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "23";
+const VERSION = "24";
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
   const n = +(sessionStorage.getItem("mg-reload") || 0);
@@ -59,7 +59,8 @@ function parseDate(s) {
 const KEY = "meus-gastos-v2";
 const BLANK = () => ({ cards: [], items: [], incomes: [], invs: [], rates: { cdi: 13.65, ipca: 4.5 }, paid: {}, lastPay: "pix" });
 let S = BLANK();
-try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) {}
+try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); }
+catch (e) { try { localStorage.setItem(KEY + "-corrompido-" + Date.now(), localStorage.getItem(KEY)); } catch (er) {} }   // não perde o original
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch (e) { toast("Não consegui salvar: armazenamento cheio ou bloqueado"); }
@@ -71,9 +72,13 @@ function sanitize() {                                   // conserta registros in
   for (const k of ["items", "incomes"]) S[k] = (Array.isArray(S[k]) ? S[k] : []).filter(x => x && typeof x === "object").map(x => {
     if (!okDate(x.date)) x.date = todayStr();
     x.amount = Number(x.amount) || 0; x.id ||= uid();
+    if (k === "items") x.n = Math.min(72, Math.max(1, x.n | 0));
+    if (x.inv != null && !/^\d{4}-\d{2}$/.test(x.inv)) delete x.inv;
+    if (x.to != null && !/^\d{4}-\d{2}$/.test(x.to)) delete x.to;
     return x;
   });
-  S.cards = (S.cards || []).filter(c => c && c.id).map(c => (c.close = +c.close || 1, c.due = +c.due || 10, c.name ||= "Cartão", c));
+  S.cards = (Array.isArray(S.cards) ? S.cards : []).filter(c => c && c.id).map(c => (c.close = Math.min(31, Math.max(1, +c.close || 1)), c.due = Math.min(31, Math.max(1, +c.due || 10)), c.name ||= "Cartão", c));
+  if (!S.paid || typeof S.paid !== "object") S.paid = {};
   S.invs = (S.invs || []).filter(v => v && v.id).map(v => (v.bal = Number(v.bal) || 0, v.rate = Number(v.rate) || 0, v.mon = Number(v.mon) || 0, v));
   for (const x of S.items) if (!CATS.some(c => c[0] === x.cat)) x.cat = "Outros";
   if (!S.basisV) { S.basisV = 1; S.basis = "fatura"; }
@@ -88,7 +93,7 @@ const cardOf = id => S.cards.find(c => c.id === id);
 const dOff = c => (c.due > c.close ? 0 : 1);           // vencimento no mês do fechamento ou no seguinte
 function dueYM(c, date) {                              // fatura (mês de vencimento) de uma compra
   const ym = date.slice(0, 7), d = +date.slice(8, 10);
-  return addM(ym, (d >= c.close ? 1 : 0) + dOff(c));
+  return addM(ym, (d >= Math.min(c.close, dim(ym)) ? 1 : 0) + dOff(c));
 }
 const dueDate = (c, ym) => ym + "-" + pad(Math.min(c.due, dim(ym)));
 const closeDate = (c, ym) => { const cm = addM(ym, -dOff(c)); return cm + "-" + pad(Math.min(c.close, dim(cm))); };
@@ -103,7 +108,7 @@ function one(it, date, kind) {
   const c = cardOf(it.pay);
   if (!c || c.ben) return [{ ym: date.slice(0, 7), sm: date.slice(0, 7), v: it.amount, i: 1, n: 1, card: c || null, ben: !!c?.ben, kind: c?.ben ? "ben" : kind, date, it }];
   const n = kind === "fix" ? 1 : Math.max(1, it.n | 0), base = (kind !== "fix" && it.inv) || dueYM(c, date);
-  const each = Math.floor(it.amount * 100 / n) / 100;
+  const each = Math.round(it.amount * 100 / n) / 100;
   const lag = kind === "fix" ? mdiff(date.slice(0, 7), base) : mdiff(date.slice(0, 7), dueYM(c, date));   // meses entre a compra e a fatura
   return Array.from({ length: n }, (_, i) => ({
     ym: addM(base, i), sm: addM(base, i - lag), i: i + 1, n, card: c, date, it,
@@ -115,7 +120,7 @@ function parts(it) {
   if (!it.rec) return one(it, it.date, "var");
   const out = [], day = +it.date.slice(8, 10), end = it.to && it.to < horizon ? it.to : horizon;
   for (let ym = it.date.slice(0, 7); ym <= end; ym = addM(ym, 1)) out.push(...one(it, ym + "-" + pad(Math.min(day, dim(ym))), "fix"));
-  return out;
+  return it.to ? out.filter(p => mOf(p) <= it.to) : out;
 }
 const allParts = () => S.items.flatMap(parts);
 /* em que mês o gasto conta: no mês em que a fatura é paga (padrão) ou no mês da compra */
@@ -145,10 +150,11 @@ function model(ap) {
   const atip = ym => S.skip.includes(ym);                // meses atípicos ficam fora das médias
   for (let k = 1; k <= 6; k++) { const ym = addM(now, -k); if (atip(ym)) continue; const s = stats(ym, ap); if (s.G > 0) hist.push(s); }
   const cur = stats(now, ap), avg = f => hist.length ? sum(hist, f) / hist.length : 0, curAtip = atip(now);
-  const avgCashVar = avg(s => s.cashVar);
-  const estCash = day < 5 ? Math.max(cur.cashVar, avgCashVar) : Math.max(cur.cashVar, cur.cashVar / day * D);
-  const curProj = cur.G - cur.cashVar + estCash;
-  const avgVar = hist.length ? avg(s => s.var) : curAtip ? 0 : cur.var - cur.cashVar + estCash;
+  // dia a dia do mês (Pix e cartão) projetado pelo ritmo; nos primeiros dias usa a média
+  const avgVar0 = avg(s => s.var);
+  const estVar = day < 5 ? Math.max(cur.var, avgVar0) : Math.max(cur.var, cur.var / day * D);
+  const curProj = cur.G - cur.var + estVar;
+  const avgVar = hist.length ? avgVar0 : curAtip ? 0 : estVar;
   const avgG = hist.length ? avg(s => s.G) : curAtip ? 0 : curProj;
   const gOf = (ym, s = stats(ym, ap)) => ym < now ? s.G : ym === now ? curProj : s.fix + s.parc + Math.max(s.var, avgVar);
   return { now, cur, curProj, avgVar, avgG, hist, gOf, avg, curAtip, noAvg: !hist.length && curAtip };
@@ -232,7 +238,7 @@ function renderHome(ap, M) {
     : empty("Nada gasto em " + ml, isNow ? "Toque no + para lançar seu primeiro gasto." : "");
 
   // últimos
-  const es = entries(ap).slice(0, 5);
+  const es = entries(ap, "all").filter(e => !isNow || e.date <= today).slice(0, 5);   // o que ainda vai acontecer não é "último"
   $("recent").innerHTML = es.length ? es.map(e => entryRow(e, true)).join("") : empty("Sem lançamentos", "Eles aparecem aqui assim que você lançar.");
 }
 function catRow(c, v, tot, extra = "") {
@@ -297,8 +303,8 @@ function backupAlert() {
 }
 
 /* ---------- lançamentos do mês (gastos + receitas) ---------- */
-function entries(ap) {
-  const fat = filter.startsWith("f:") ? filter.slice(2) : null;     // vendo uma fatura: compras pelo mês da fatura
+function entries(ap, f = filter) {
+  const fat = f.startsWith("f:") ? f.slice(2) : null;     // vendo uma fatura: compras pelo mês da fatura
   const ps = ap.filter(p => mOf(p) === cur && (!fat || p.card?.id === fat)).map(p => ({ t: "g", p, date: p.date, v: p.v, ts: p.it.ts || 0 }));
   const rs = incOf(cur).map(r => ({ t: "r", r, date: r.rec ? cur + "-" + pad(Math.min(+r.date.slice(8, 10), dim(cur))) : r.date, v: r.amount, ts: 0 }));
   return ps.concat(rs).sort((a, b) => b.date.localeCompare(a.date) || b.ts - a.ts);
@@ -371,7 +377,9 @@ function renderList(ap) {
     const lbl = r => `fatura de ${ymLabel(r)} (vence ${c ? ddmm(dueDate(c, addM(r, 1))) : ""})`;
     const optsIn = [-3, -2, -1, 1, 2, 3].map(k => { const r = addM(cur, k), ps = inv(r); return ps.length ? `<option value="in:${k}">Da ${lbl(r)} · ${ps.length} compra${ps.length > 1 ? "s" : ""} ${brl(sum(ps, p => p.v))}</option>` : ""; }).join("") || `<option disabled>Nenhuma compra nas faturas vizinhas</option>`;
     const optsOut = [-3, -2, -1, 1, 2, 3].map(k => `<option value="out:${k}">Para a ${lbl(addM(cur, k))}</option>`).join("");
-    head = `<div class="fhead"><div><small>Você está na fatura ${esc(c?.name || "")} de ${mLong(cur).toLowerCase()}</small><b>${brl(tot)}</b><small>vence ${c ? ddmm(dueDate(c, due)) : ""} · conta no saldo de ${mLong(cur).toLowerCase()}</small></div>` +
+    const paid = c && isPaid(c, due), closed = c && closeDate(c, due) <= todayStr();
+    head = `<div class="fhead"><div><small>Você está na fatura ${esc(c?.name || "")} de ${mLong(cur).toLowerCase()}</small><b>${brl(tot)}</b><small>vence ${c ? ddmm(dueDate(c, due)) : ""} · conta no saldo de ${mLong(cur).toLowerCase()}${paid ? " · paga ✓" : closed ? " · fechada" : " · aberta"}</small></div>` +
+      (c && tot > 0 && closed && !paid ? `<button class="btn sm pri fpay" data-pay="${esc(c.id)}" data-ym="${due}">Marcar como paga</button>` : "") +
       (c ? `<label class="fld" style="margin:10px 0 0"><select id="mvSel"><option value="">Juntar ou mover compras…</option><optgroup label="Trazer para a fatura de ${ymLabel(cur)}">${optsIn}</optgroup>${es.some(e => e.t === "g" && !e.p.it.rec) ? `<optgroup label="Levar esta fatura para">${optsOut}</optgroup>` : ""}</select></label>` : "") + `</div>`;
   }
   $("list").innerHTML = head + (groups.length ? groups.map(g => {
@@ -570,13 +578,28 @@ $("sform").onsubmit = e => {
   if (mode === "r") {
     const r = { id: editInc?.id || uid(), amount, desc, date, rec: $("rec").checked, ts: editInc?.ts || Date.now() };
     if (r.rec && editInc?.to) r.to = editInc.to;
+    if (editInc?.imp) r.imp = editInc.imp;                // continua fazendo parte da importação
     upsert(S.incomes, r); $("sheet").close(); save();
     return toast(editInc ? "Receita atualizada" : "Receita de " + brl(amount) + " adicionada");
   }
   const c = cardOf(pay), credit = c && !c.ben, rec = $("rec").checked;
+  if (editing?.rec && rec && editing.date.slice(0, 7) < cur && (Math.abs(editing.amount - amount) > .004 || editing.pay !== pay)) {
+    const old = S.items.find(x => x.id === editing.id), before = S.items.map(x => ({ ...x }));
+    const nd = cur + "-" + pad(Math.min(+editing.date.slice(8, 10), dim(cur)));
+    const prevTo = old.to;                              // guarda antes: editing pode ser o mesmo objeto
+    old.to = addM(cur, -1);
+    const nx = { id: uid(), amount, cat, desc, date: nd, pay, n: 1, ts: Date.now(), rec: true };
+    if (prevTo) nx.to = prevTo;
+    S.items.push(nx); S.lastPay = pay;
+    undoFn = () => { S.items = before; };
+    $("sheet").close(); save();
+    return toast("Novo valor vale a partir de " + ymLabel(cur) + "; meses anteriores mantidos", true);
+  }
   const it = { id: editing?.id || uid(), amount, cat, desc, date, pay, n: credit && !rec ? nInst : 1, ts: editing?.ts || Date.now() };
   if (rec) { it.rec = true; if (editing?.to) it.to = editing.to; }
-  else if (editing?.inv && editing.pay === pay) it.inv = editing.inv;
+  // fatura escolhida à mão/importada: mantém o mesmo deslocamento se a data mudar; some se trocar de cartão
+  else if (editing?.inv && editing.pay === pay && credit) it.inv = addM(editing.inv, mdiff(dueYM(c, editing.date), dueYM(c, date)));
+  if (editing?.imp) it.imp = editing.imp;
   upsert(S.items, it); S.lastPay = pay;
   $("sheet").close(); save();
   toast(editing ? "Lançamento atualizado" : (rec ? "Conta fixa de " + brl(amount) + " adicionada" : "Gasto de " + brl(amount) + " adicionado") + (credit && !rec ? " na fatura de " + invLbl(it.inv || dueYM(c, date)) : ""));
@@ -1134,7 +1157,7 @@ function preview() {
   let skipPay = valid.length - buys.length, dup = 0, nBen = 0;
   const match = n => { n = nk(n); return n ? S.cards.find(c => { const m = nk(c.name); return m && (n.includes(m) || m.includes(n)); }) : null; };
   const parcHave = new Set(S.items.filter(x => x.n > 1 && !x.rec && cardOf(x.pay)).map(x =>
-    parcKey(x.pay, x.desc || "", x.n, Math.floor(x.amount * 100 / x.n) / 100, x.inv || dueYM(cardOf(x.pay), x.date))));
+    parcKey(x.pay, x.desc || "", x.n, Math.round(x.amount * 100 / x.n) / 100, x.inv || dueYM(cardOf(x.pay), x.date))));
   const ok = [], used = new Set();
   let nParc = 0, nFix = 0;
   for (const r of buys) {
@@ -1244,9 +1267,10 @@ $("iform").onsubmit = e => {
     S.items.push(it);
   }
   const n = rows.filter(r => r.date).length, np = rows.filter(r => r.n > 1).length;
-  if (c && inv) cur = inv;
+  const prevCur = cur, prevFilter = filter;
+  if (c && !c.ben) { const last = rows.map(r => r.date).filter(Boolean).sort().pop(); cur = inv ? invRef(inv) : last ? invRef(dueYM(c, last)) : cur; }
   if (np) { filter = "parc"; setView("list"); }
-  undoFn = () => { S.items = before; };
+  undoFn = () => { S.items = before; cur = prevCur; filter = prevFilter; };
   $("idlg").close(); save();
   toast(n + " lançamentos importados" + (np ? ", " + np + " parcelados" : "") + (drop.size ? " · " + drop.size + " corrigidos" : ""), true);
 };
