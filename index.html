@@ -15,9 +15,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
-<meta name="app-version" content="17">
-<link rel="stylesheet" href="style.css?v=17">
-<script src="rescue.js?v=17"></script>
+<meta name="app-version" content="18">
+<link rel="stylesheet" href="style.css?v=18">
+<script src="rescue.js?v=18"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -192,7 +192,7 @@
     <button class="row" id="mRestore"><span>Restaurar backup</span><svg><use href="#i-chev"/></svg></button>
   </div>
   <input type="file" id="restoreFile" accept=".json,application/json" hidden>
-  <p class="hint center">Seus dados ficam só neste iPhone · versão 17</p>
+  <p class="hint center">Seus dados ficam só neste iPhone · versão 18</p>
   <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Fechar</button></div>
 </dialog>
 
@@ -271,7 +271,7 @@
     <label class="fld"><span>Arquivo (PDF, CSV ou OFX)</span><input id="i-file" type="file" accept=".pdf,.csv,.ofx,.txt,application/pdf,text/csv,text/plain"></label>
     <div id="iCardWrap">
       <label class="fld"><span>Cartão</span><select id="i-card"></select></label>
-      <label class="fld"><span>Em qual fatura lançar</span><select id="i-inv"></select></label>
+      <label class="fld"><span>Em qual fatura lançar</span><select id="i-fat"></select></label>
     </div>
     <p id="iprev" class="hint card"></p>
     <details id="idet" class="idet" hidden><summary id="isum"></summary><div id="ilines"></div></details>
@@ -301,6 +301,6 @@
   <div class="sheet-acts"><button type="button" class="btn ghost" id="qno">Cancelar</button><button type="button" class="btn pri" id="qyes">Confirmar</button></div>
 </dialog>
 
-<script src="app.js?v=17"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>

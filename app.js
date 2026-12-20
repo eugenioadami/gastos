@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "17";
+const VERSION = "18";
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
   const n = +(sessionStorage.getItem("mg-reload") || 0);
@@ -875,12 +875,12 @@ function parseFile(text) {
 }
 function fillInvSelect(isShortcut) {
   const c = cardOf($("i-card").value);
-  $("i-inv").disabled = !c;
-  if (!c) { $("i-inv").innerHTML = '<option value="">Pela data da compra</option>'; return; }
+  $("i-fat").disabled = !c;
+  if (!c) { $("i-fat").innerHTML = '<option value="">Pela data da compra</option>'; return; }
   const o = openYM(c);
-  $("i-inv").innerHTML = '<option value="">Pela data da compra</option>' +
+  $("i-fat").innerHTML = '<option value="">Pela data da compra</option>' +
     [-3, -2, -1, 0, 1].map(k => { const ym = addM(o, k); return `<option value="${ym}">Fatura de ${invLbl(ym)} (vence ${ddmm(dueDate(c, ym))})</option>`; }).join("");
-  $("i-inv").value = isShortcut ? "" : addM(o, -1);
+  $("i-fat").value = isShortcut ? "" : addM(o, -1);
 }
 /* ---------- modo da importação: fatura do cartão ou extrato da conta ---------- */
 let impMode = "card";
@@ -1047,7 +1047,7 @@ function splitParc(desc) {
 }
 const parcKey = (pay, base, n, each, start) => [pay, nk(base), n, each.toFixed(2), start].join("|");
 function preview() {
-  const box = $("iprev"), card = $("i-card").value, inv = $("i-inv").value;
+  const box = $("iprev"), card = $("i-card").value, inv = $("i-fat").value;
   const valid = imp.filter(r => r.date && isFinite(r.amount) && r.amount !== 0);
   if (impMode === "conta") return previewConta(valid);
   const PAG = /^pagamento|pagamento (recebido|efetuado|de fatura)|^pgto|estorno|cr[eé]dito de/i;
@@ -1126,9 +1126,10 @@ $("i-file").onchange = async e => {
   if (!imp.length) $("iprev").textContent = "Não encontrei lançamentos nesse arquivo." + (/\.pdf$/i.test(f.name) ? " Se o PDF for uma imagem escaneada, use o CSV ou OFX do banco." : "");
 };
 $("i-card").onchange = () => { fillInvSelect(false); preview(); };
+$("i-fat").onchange = () => { if (imp.length) preview(); };
 $("iform").onsubmit = e => {
   e.preventDefault();
-  const card = $("i-card").value, inv = $("i-inv").value, c = cardOf(card);
+  const card = $("i-card").value, inv = $("i-fat").value, c = cardOf(card);
   const guess = guessCat;
   if (impMode === "conta") {
     const bI = S.items.slice(), bR = S.incomes.slice(), rows = imp.ok || [], now = Date.now();
