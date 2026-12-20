@@ -15,9 +15,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
-<meta name="app-version" content="20">
-<link rel="stylesheet" href="style.css?v=20">
-<script src="rescue.js?v=20"></script>
+<meta name="app-version" content="21">
+<link rel="stylesheet" href="style.css?v=21">
+<script src="rescue.js?v=21"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -187,12 +187,22 @@
   <p class="glbl">Dados</p>
   <div class="group">
     <button class="row" id="mImport"><span>Importar fatura ou extrato</span><svg><use href="#i-chev"/></svg></button>
+    <button class="row" id="mImps"><span>Importações feitas (excluir)</span><svg><use href="#i-chev"/></svg></button>
     <button class="row" id="mHelp"><span>Registrar compras do Apple Pay</span><svg><use href="#i-chev"/></svg></button>
     <button class="row" id="mExport"><span>Fazer backup</span><small id="bkInfo"></small><svg><use href="#i-chev"/></svg></button>
     <button class="row" id="mRestore"><span>Restaurar backup</span><svg><use href="#i-chev"/></svg></button>
   </div>
   <input type="file" id="restoreFile" accept=".json,application/json" hidden>
-  <p class="hint center">Seus dados ficam só neste iPhone · versão 20</p>
+  <p class="hint center">Seus dados ficam só neste iPhone · versão 21</p>
+  <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Fechar</button></div>
+</dialog>
+
+<!-- Importações feitas -->
+<dialog id="impdlg" class="sheet">
+  <div class="grab"></div>
+  <h3>Importações feitas</h3>
+  <p class="hint">Excluir apaga todos os lançamentos que vieram juntos naquele arquivo. Toque em Excluir e depois em Confirmar. Dá para desfazer logo em seguida.</p>
+  <div class="group" id="impList"></div>
   <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Fechar</button></div>
 </dialog>
 
@@ -301,6 +311,6 @@
   <div class="sheet-acts"><button type="button" class="btn ghost" id="qno">Cancelar</button><button type="button" class="btn pri" id="qyes">Confirmar</button></div>
 </dialog>
 
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

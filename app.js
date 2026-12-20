@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "20";
+const VERSION = "21";
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
   const n = +(sessionStorage.getItem("mg-reload") || 0);
@@ -1156,8 +1156,8 @@ $("iform").onsubmit = e => {
   if (impMode === "conta") {
     const bI = S.items.slice(), bR = S.incomes.slice(), rows = imp.ok || [], now = Date.now();
     for (const r of rows) {
-      if (r.kind === "inc") S.incomes.push({ id: uid(), amount: r.amount, desc: r.desc, date: r.date, rec: false, ts: now });
-      else S.items.push({ id: uid(), amount: r.amount, cat: r.cat || guess(r.desc), desc: r.desc, date: r.date, pay: r.pay, n: 1, ts: now });
+      if (r.kind === "inc") S.incomes.push({ id: uid(), amount: r.amount, desc: r.desc, date: r.date, rec: false, ts: now, imp: now });
+      else S.items.push({ id: uid(), amount: r.amount, cat: r.cat || guess(r.desc), desc: r.desc, date: r.date, pay: r.pay, n: 1, ts: now, imp: now });
     }
     const last = rows.map(r => r.date).sort().pop(); if (last) cur = last.slice(0, 7);
     undoFn = () => { S.items = bI; S.incomes = bR; };
@@ -1170,7 +1170,7 @@ $("iform").onsubmit = e => {
   S.items = S.items.filter(x => !drop.has(x.id));
   for (const r of rows) {
     if (!r.date) continue;
-    const it = { id: uid(), amount: r.amount, cat: r.cat || guess(r.desc), desc: r.desc, date: r.date, pay: r.pay, n: r.n || 1, ts: now };
+    const it = { id: uid(), amount: r.amount, cat: r.cat || guess(r.desc), desc: r.desc, date: r.date, pay: r.pay, n: r.n || 1, ts: now, imp: now };
     if (r.n > 1) it.inv = r.inv;
     else if (c && inv && r.pay === card) it.inv = inv;
     S.items.push(it);
@@ -1181,6 +1181,36 @@ $("iform").onsubmit = e => {
   undoFn = () => { S.items = before; };
   $("idlg").close(); save();
   toast(n + " lançamentos importados" + (np ? ", " + np + " parcelados" : "") + (drop.size ? " · " + drop.size + " corrigidos" : ""), true);
+};
+
+/* ===================== importações feitas (para excluir de uma vez) ===================== */
+function impGroups() {
+  const all = [...S.items.map(x => ({ x, inc: false })), ...S.incomes.map(x => ({ x, inc: true }))];
+  const m = new Map();
+  for (const e of all) { const k = e.x.imp || e.x.ts; if (!k) continue; (m.get(k) || m.set(k, []).get(k)).push(e); }
+  // lançamentos antigos sem a marca: só conta como importação se vieram juntos (2 ou mais no mesmo instante)
+  return [...m.entries()].filter(([k, es]) => es.some(e => e.x.imp) || es.length >= 2 && !es.some(e => e.x.rec)).sort((a, b) => b[0] - a[0]).map(([k, es]) => {
+    const g = es.filter(e => !e.inc), r = es.filter(e => e.inc), ds = es.map(e => e.x.date).filter(Boolean).sort();
+    const where = [...new Set(g.map(e => cardOf(e.x.pay)?.name || "Conta"))].join(", ");
+    return { k, n: es.length, g: g.length, r: r.length, out: sum(g, e => e.x.amount), inc: sum(r, e => e.x.amount), where, d1: ds[0], d2: ds[ds.length - 1] };
+  });
+}
+let impArm = null;
+function renderImps() {
+  const G = impGroups();
+  $("impList").innerHTML = G.length ? G.map(gp => `<div class="row improw"><span class="mid"><b>${esc(gp.where || "Extrato")} · ${gp.n} lançamento${gp.n > 1 ? "s" : ""}</b><small>Importado em ${new Date(+gp.k).toLocaleDateString("pt-BR")} · compras de ${gp.d1 ? ddmm(gp.d1) : "?"} a ${gp.d2 ? ddmm(gp.d2) : "?"}${gp.g ? " · " + brl(gp.out) + " em gastos" : ""}${gp.r ? " · " + brl(gp.inc) + " em receitas" : ""}</small></span><button type="button" class="btn sm ${impArm === String(gp.k) ? "danger" : ""}" data-delimp="${gp.k}">${impArm === String(gp.k) ? "Confirmar" : "Excluir"}</button></div>`).join("")
+    : `<p class="hint center">Nenhuma importação encontrada.</p>`;
+}
+$("mImps").onclick = () => { impArm = null; renderImps(); openD("impdlg"); };
+$("impList").onclick = e => {
+  const b = e.target.closest("[data-delimp]"); if (!b) return;
+  const k = b.dataset.delimp;
+  if (impArm !== k) { impArm = k; return renderImps(); }   // primeiro toque pede confirmação
+  const bI = S.items.slice(), bR = S.incomes.slice(), hit = x => String(x.imp || x.ts) === k;
+  const n = S.items.filter(hit).length + S.incomes.filter(hit).length;
+  S.items = S.items.filter(x => !hit(x)); S.incomes = S.incomes.filter(x => !hit(x));
+  impArm = null; undoFn = () => { S.items = bI; S.incomes = bR; };
+  save(); renderImps(); toast(n + " lançamento" + (n > 1 ? "s" : "") + " da importação excluído" + (n > 1 ? "s" : ""), true);
 };
 
 /* ===================== investimentos ===================== */
