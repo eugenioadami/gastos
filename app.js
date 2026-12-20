@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "13";
+const VERSION = "14";
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
   const n = +(sessionStorage.getItem("mg-reload") || 0);
@@ -695,7 +695,7 @@ $("cdel").onclick = async () => {
 /* ---------- ajustes ---------- */
 function openSettings() {
   const now = NOW();
-  $("basis").checked = S.basis !== "fatura";
+  $("basis").checked = S.basis !== "fatura"; basisTxt();
   $("setCards").innerHTML = S.cards.map(c => `<button class="row" data-editcard="${esc(c.id)}"><span class="mid"><b>${esc(c.name)}</b><small>${c.ben ? "Vale alimentação/refeição" : "Fecha dia " + c.close + " · vence dia " + c.due + (c.limit ? " · limite " + brl(c.limit) : "")}</small></span>${ico("i-chev")}</button>`).join("") +
     `<button class="row add" data-editcard="">${ico("i-plus")}<span>Adicionar cartão</span></button>`;
   const incs = S.incomes.filter(r => r.rec && (!r.to || r.to >= now)), fx = S.items.filter(x => x.rec && (!x.to || x.to >= now));
@@ -1075,7 +1075,18 @@ function preview() {
   $("ibtn").disabled = !ok.length; renderLog();
 }
 const nk = t => norm(t).replace(/[^a-z0-9]/g, "");
-$("basis").onchange = e => { S.basis = e.target.checked ? "compra" : "fatura"; save(); toast(e.target.checked ? "Cartão conta no mês da compra" : "Cartão conta no mês em que a fatura vence"); };
+/* exemplo concreto com o primeiro cartão: compras de hoje vão para qual mês */
+function basisTxt() {
+  const c = S.cards.find(x => !x.ben), on = $("basis").checked, now = NOW();
+  const due = c ? dueYM(c, todayStr()) : addM(now, 1);
+  $("basisSub").textContent = on
+    ? "Ligado: uma compra de hoje conta em " + mLong(now).toLowerCase() + ", mesmo que a fatura" + (c ? " do " + c.name : "") + " vença em " + ddmm(dueDate(c || { due: 10 }, due)) + ". Recomendado."
+    : "Desligado: uma compra de hoje só conta em " + mLong(due).toLowerCase() + ", quando a fatura" + (c ? " do " + c.name : "") + " vence. As faturas importadas saem do mês da compra e aparecem no mês do vencimento.";
+}
+$("basis").onchange = e => {
+  S.basis = e.target.checked ? "compra" : "fatura"; save(); basisTxt();
+  toast(e.target.checked ? "Gastos do cartão de volta ao mês da compra" : "Gastos do cartão movidos para o mês em que cada fatura vence (nada foi apagado)", false);
+};
 $("mImport").onclick = () => {
   $("setdlg").close(); imp = []; $("i-file").value = ""; $("iprev").textContent = ""; $("idet").hidden = true; $("ibtn").disabled = true; setImpMode("card");
   $("i-card").innerHTML = S.cards.filter(c => !c.ben).map(c => `<option value="${esc(c.id)}">Cartão ${esc(c.name)}</option>`).join("") + CASH.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
