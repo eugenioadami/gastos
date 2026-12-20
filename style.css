@@ -351,3 +351,7 @@ dialog::backdrop { background: rgba(0,0,0,.42); }
 .fhead .acts { align-items: center; }
 .fhead .acts .fld select { height: 44px; font-size: 14px; }
 .fhead .acts .btn.pri { flex: none; background: var(--ink); color: var(--bg); padding: 0 16px; height: 44px; }
+
+.fhead .acts { flex-wrap: wrap; }
+.fhead .acts .btn { flex: 1 1 auto; height: 44px; }
+.fhead .acts .btn:not(.pri) { background: var(--soft); color: var(--ink); }

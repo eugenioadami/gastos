@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "19";
+const VERSION = "20";
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
   const n = +(sessionStorage.getItem("mg-reload") || 0);
@@ -367,26 +367,32 @@ function renderList(ap) {
   let head = "";
   if (filter.startsWith("f:") && !q) {
     const c = cardOf(filter.slice(2)), tot = sum(es.filter(e => e.t === "g"), e => e.v), due = addM(cur, 1);
-    head = `<div class="fhead"><div><small>Fatura ${esc(c?.name || "")} de ${mLong(cur).toLowerCase()}</small><b>${brl(tot)}</b><small>vence ${c ? ddmm(dueDate(c, due)) : ""} · conta no saldo de ${mLong(cur).toLowerCase()}</small></div>` +
-      (es.some(e => e.t === "g" && !e.p.it.rec) ? `<p class="soft">Está na fatura errada? Escolha a fatura certa pelo vencimento e mova todas as compras dela:</p><div class="acts"><label class="fld" style="flex:1;margin:0"><select id="mvSel">${[-3, -2, -1, 1, 2, 3].map(k => { const r = addM(cur, k); return `<option value="${k}"${k === 1 ? " selected" : ""}>Fatura de ${ymLabel(r)} (vence ${c ? ddmm(dueDate(c, addM(r, 1))) : ""})</option>`; }).join("")}</select></label><button class="btn sm pri" data-mvgo>Mover</button></div>` : "") + `</div>`;
+    const inv = ym => allParts().filter(p => p.card === c && mOf(p) === ym && !p.it.rec);
+    const opts = [-3, -2, -1, 1, 2, 3].map(k => { const r = addM(cur, k), ps = inv(r); return `<option value="${k}"${k === -1 ? " selected" : ""}>Fatura de ${ymLabel(r)} (vence ${c ? ddmm(dueDate(c, addM(r, 1))) : ""})${ps.length ? " · " + ps.length + " compra" + (ps.length > 1 ? "s" : "") + " " + brl(sum(ps, p => p.v)) : " · vazia"}</option>`; }).join("");
+    head = `<div class="fhead"><div><small>Você está na fatura ${esc(c?.name || "")} de ${mLong(cur).toLowerCase()}</small><b>${brl(tot)}</b><small>vence ${c ? ddmm(dueDate(c, due)) : ""} · conta no saldo de ${mLong(cur).toLowerCase()}</small></div>` +
+      (c ? `<p class="soft">Faltam compras aqui ou elas estão em outra fatura? Escolha a outra fatura:</p><label class="fld" style="margin:0 0 8px"><select id="mvSel">${opts}</select></label><div class="acts"><button class="btn sm pri" data-mvin>↓ Trazer para a de ${ymLabel(cur)}</button>${es.some(e => e.t === "g" && !e.p.it.rec) ? `<button class="btn sm" data-mvgo>Levar esta para lá</button>` : ""}</div>` : "") + `</div>`;
   }
   $("list").innerHTML = head + (groups.length ? groups.map(g => {
     const out = sum(g.es.filter(e => e.t === "g" && !e.p.ben), e => e.v);
     return `<p class="day"><span>${esc(dayLabel(g.d))}</span><span>${out ? brl(out) : ""}</span></p><div class="panel">${g.es.map(e => entryRow(e)).join("")}</div>`;
   }).join("") : `<div class="panel" style="margin-top:14px">${q || filter !== "all" ? empty("Nada encontrado", "Tente outra busca ou filtro.") : empty("Nenhum lançamento em " + mLong(cur).toLowerCase(), "", '<br><button class="btn pri" data-new="g">Lançar um gasto</button>')}</div>`);
 }
-/* move todas as compras (não fixas) da fatura vista para a fatura anterior/seguinte */
-function moveInv(k) {
+/* move todas as compras (não fixas) de uma fatura (src) k meses; o app passa a mostrar a fatura "show" */
+function moveInv(src, k, show) {
   const id = filter.slice(2), c = cardOf(id); if (!c) return;
-  const ids = new Set(allParts().filter(p => p.card === c && mOf(p) === cur && !p.it.rec).map(p => p.it.id));
-  if (!ids.size) return;
-  const before = S.items.map(x => ({ ...x }));
+  const ids = new Set(allParts().filter(p => p.card === c && mOf(p) === src && !p.it.rec).map(p => p.it.id));
+  if (!ids.size) return toast("Essa fatura não tem compras para mover");
+  const before = S.items.map(x => ({ ...x })), from = cur;
   for (const x of S.items) if (ids.has(x.id)) x.inv = addM(x.inv || dueYM(c, x.date), k);
-  const from = cur; cur = addM(cur, k);
+  cur = show;
   undoFn = () => { S.items = before; cur = from; };
-  save(); toast(ids.size + " compra" + (ids.size > 1 ? "s" : "") + " movida" + (ids.size > 1 ? "s" : "") + " para a fatura de " + ymLabel(cur), true);
+  save(); toast(ids.size + " compra" + (ids.size > 1 ? "s" : "") + " movida" + (ids.size > 1 ? "s" : "") + " para a fatura de " + ymLabel(addM(src, k)), true);
 }
-$("list").addEventListener("click", e => { if (e.target.closest("[data-mvgo]")) moveInv(+$("mvSel").value); });
+$("list").addEventListener("click", e => {
+  const k = +($("mvSel")?.value || 0); if (!k) return;
+  if (e.target.closest("[data-mvin]")) moveInv(addM(cur, k), -k, cur);
+  else if (e.target.closest("[data-mvgo]")) moveInv(cur, k, addM(cur, k));
+});
 
 /* ===================== PLANEJAR ===================== */
 function renderPlan(ap, M) {
