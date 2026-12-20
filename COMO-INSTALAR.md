@@ -62,11 +62,22 @@ Na primeira vez, a tela Início mostra **"Vamos configurar"** com 3 passos: quan
 
 Compras no cartão de crédito contam no mês em que a fatura vence, que é quando o dinheiro sai da conta.
 
-## 4. Importar a fatura do banco
+## 4. Importar fatura do cartão ou extrato da conta
 
-1. No app do banco, exporte a fatura em **CSV ou OFX**. No Nubank, por exemplo: Fatura › Exportar fatura.
-2. No app: **Ajustes › Importar fatura**, escolha o arquivo, o cartão e **em qual fatura** os lançamentos devem entrar.
-3. Pagamentos e estornos são ignorados. Lançamentos que já existem não são duplicados.
+Em **Ajustes › Importar fatura ou extrato**, escolha o arquivo em **PDF, CSV ou OFX**. O app reconhece sozinho se é fatura ou extrato, e você pode trocar no topo da tela. O arquivo é lido dentro do iPhone e nada é enviado para fora.
+
+**Fatura do cartão**
+- Escolha o cartão e **em qual fatura** os lançamentos entram.
+- Compras parceladas ("Parcela 3/10") viram uma compra de 10 parcelas: as próximas já aparecem nas faturas seguintes e no limite. Se você já tinha importado parcelas soltas, reimportar a fatura corrige.
+- Pagamentos e estornos são ignorados.
+
+**Extrato da conta**
+- Entradas viram **receitas**; saídas (Pix, débito, boletos, saques) viram **gastos**.
+- Ficam de fora, para nada contar duas vezes: o **pagamento da fatura do cartão** (as compras do cartão já contam) e as **aplicações e resgates** de investimentos.
+- Entradas e saídas com o mesmo valor de uma **receita fixa ou conta fixa** já cadastrada no mês (salário, aluguel) não são lançadas de novo.
+- Transferências entre suas próprias contas podem aparecer como receita ou gasto: apague as que não forem.
+
+Lançamentos que já existem não são duplicados, e o botão **Desfazer** logo após importar volta tudo como estava. PDF protegido por senha ou escaneado (imagem) não pode ser lido: nesse caso, exporte em CSV ou OFX no app do banco.
 
 ## 5. Registrar compras do Apple Pay automaticamente
 

@@ -15,9 +15,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
-<meta name="app-version" content="7">
-<link rel="stylesheet" href="style.css?v=7">
-<script src="rescue.js?v=7"></script>
+<meta name="app-version" content="8">
+<link rel="stylesheet" href="style.css?v=8">
+<script src="rescue.js?v=8"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -186,13 +186,13 @@
   <div class="group" id="setRec"></div>
   <p class="glbl">Dados</p>
   <div class="group">
-    <button class="row" id="mImport"><span>Importar fatura ou arquivo do Atalho</span><svg><use href="#i-chev"/></svg></button>
+    <button class="row" id="mImport"><span>Importar fatura ou extrato</span><svg><use href="#i-chev"/></svg></button>
     <button class="row" id="mHelp"><span>Registrar compras do Apple Pay</span><svg><use href="#i-chev"/></svg></button>
     <button class="row" id="mExport"><span>Fazer backup</span><small id="bkInfo"></small><svg><use href="#i-chev"/></svg></button>
     <button class="row" id="mRestore"><span>Restaurar backup</span><svg><use href="#i-chev"/></svg></button>
   </div>
   <input type="file" id="restoreFile" accept=".json,application/json" hidden>
-  <p class="hint center">Seus dados ficam só neste iPhone · versão 7</p>
+  <p class="hint center">Seus dados ficam só neste iPhone · versão 8</p>
   <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Fechar</button></div>
 </dialog>
 
@@ -262,12 +262,18 @@
 <dialog id="idlg" class="sheet">
   <form id="iform">
     <div class="grab"></div>
-    <h3>Importar lançamentos</h3>
-    <p class="hint">Fatura exportada do banco (CSV ou OFX) ou o arquivo criado pelo Atalho do Apple Pay.</p>
-    <label class="fld"><span>Arquivo</span><input id="i-file" type="file" accept=".csv,.ofx,.txt,text/csv,text/plain"></label>
-    <label class="fld"><span>Cartão</span><select id="i-card"></select></label>
-    <label class="fld"><span>Em qual fatura lançar</span><select id="i-inv"></select></label>
-    <p id="iprev" class="hint strong"></p>
+    <h3>Importar</h3>
+    <div class="seg" id="iseg" role="tablist">
+      <button type="button" data-m="card" role="tab" aria-selected="true">Fatura do cartão</button>
+      <button type="button" data-m="conta" role="tab" aria-selected="false">Extrato da conta</button>
+    </div>
+    <p class="hint" id="ihint" style="margin-top:12px"></p>
+    <label class="fld"><span>Arquivo (PDF, CSV ou OFX)</span><input id="i-file" type="file" accept=".pdf,.csv,.ofx,.txt,application/pdf,text/csv,text/plain"></label>
+    <div id="iCardWrap">
+      <label class="fld"><span>Cartão</span><select id="i-card"></select></label>
+      <label class="fld"><span>Em qual fatura lançar</span><select id="i-inv"></select></label>
+    </div>
+    <p id="iprev" class="hint card"></p>
     <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Cancelar</button><button type="submit" class="btn pri" id="ibtn" disabled>Importar</button></div>
   </form>
 </dialog>
@@ -294,6 +300,6 @@
   <div class="sheet-acts"><button type="button" class="btn ghost" id="qno">Cancelar</button><button type="button" class="btn pri" id="qyes">Confirmar</button></div>
 </dialog>
 
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

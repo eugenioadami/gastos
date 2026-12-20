@@ -275,6 +275,8 @@ dialog::backdrop { background: rgba(0,0,0,.42); }
 .hint.center { text-align: center; margin-top: 18px; }
 .hint.big { font-size: 15.5px; color: var(--ink2); }
 .hint.strong { color: var(--ink); font-weight: 600; }
+.hint.card:empty { display: none; }
+#iprev { white-space: pre-line; line-height: 1.6; }
 .hint.card { background: var(--card); padding: 10px 12px; border-radius: 12px; margin: -4px 0 14px; color: var(--ink2); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .glbl { font-size: 12.5px; font-weight: 650; color: var(--mute); margin: 20px 8px 7px; text-transform: uppercase; letter-spacing: .05em; }

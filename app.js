@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "7";
+const VERSION = "8";
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
   const n = +(sessionStorage.getItem("mg-reload") || 0);
@@ -795,6 +795,151 @@ function fillInvSelect(isShortcut) {
     [-3, -2, -1, 0, 1].map(k => { const ym = addM(o, k); return `<option value="${ym}">Fatura de ${ymLabel(ym)} (vence ${ddmm(dueDate(c, ym))})</option>`; }).join("");
   $("i-inv").value = isShortcut ? "" : addM(o, -1);
 }
+/* ---------- modo da importação: fatura do cartão ou extrato da conta ---------- */
+let impMode = "card";
+const IHINT = {
+  card: "Fatura do cartão em PDF, CSV ou OFX, ou o arquivo do Atalho do Apple Pay. Compras parceladas são reconhecidas.",
+  conta: "Extrato da conta em PDF, CSV ou OFX. Entradas viram receitas e saídas viram gastos (Pix, débito, boletos). O pagamento da fatura do cartão e as aplicações e resgates ficam de fora, para nada contar duas vezes."
+};
+function setImpMode(m) {
+  impMode = m;
+  $("iseg").querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", b.dataset.m === m));
+  $("ihint").textContent = IHINT[m];
+  $("iCardWrap").hidden = m === "conta";
+}
+$("iseg").onclick = e => { const b = e.target.closest("[data-m]"); if (b) { setImpMode(b.dataset.m); if (imp.length) preview(); } };
+function detectMode(text, name) {
+  if (/<BANKACCTFROM>/i.test(text)) return "conta";
+  if (/<CCACCTFROM>/i.test(text) || /\.txt$/i.test(name)) return "card";
+  const head = text.slice(0, 3000);
+  if (/extrato|identificador|saldo (anterior|do dia|dispon|final|em conta)/i.test(head)) return "conta";
+  if (/fatura|vencimento|limite/i.test(head)) return "card";
+  return null;
+}
+const guessCat = d =>
+  /uber|\b99\b|posto|combust|estacion|ped[aá]gio|metr[oô]|[oô]nibus|bilhete/i.test(d) ? "Transporte" :
+  /mercado|supermerc|atacad|carrefour|assa[ií]|p[aã]o de a|hortifr|a[cç]ougue/i.test(d) ? "Mercado" :
+  /ifood|rest|lanch|padar|caf[eé]|burger|pizza|bar\b|rappi|delivery/i.test(d) ? "Alimentação" :
+  /farm|drog|droga|hosp|cl[ií]nica|lab|m[eé]dic|odonto|dentist|unimed|amil/i.test(d) ? "Saúde" :
+  /netflix|spotify|cinema|ingresso|prime|disney|hbo|max\b|globoplay|show/i.test(d) ? "Lazer" :
+  /aluguel|condom[ií]nio|iptu/i.test(d) ? "Moradia" :
+  /energia|enel|cemig|copel|light|sabesp|[aá]gua|g[aá]s|internet|vivo|claro|\btim\b|\boi\b|net\b|boleto|tarifa|iof|juros/i.test(d) ? "Contas" :
+  /escola|faculdade|curso|udemy|alura|livr/i.test(d) ? "Educação" :
+  /shopee|amazon|mercado ?livre|magalu|magazine|renner|riachuelo|c&a|zara|shein|americanas|decathlon/i.test(d) ? "Compras" : "Outros";
+
+/* ---------- PDF: lido no próprio iPhone com pdf.js (nada é enviado) ---------- */
+async function pdfLines(buf) {
+  const pdfjs = await import("./lib/pdf.min.mjs");
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL("lib/pdf.worker.min.mjs", location.href).href;
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise;
+  const out = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const tc = await (await doc.getPage(p)).getTextContent(), rows = [];
+    for (const it of tc.items) {
+      if (!it.str || !it.str.trim()) continue;
+      const x = it.transform[4], y = it.transform[5];
+      let r = rows.find(r => Math.abs(r.y - y) < 3);
+      if (!r) rows.push(r = { y, its: [] });
+      r.its.push({ x, s: it.str, w: it.width || 0 });
+    }
+    rows.sort((a, b) => b.y - a.y);
+    for (const r of rows) {
+      r.its.sort((a, b) => a.x - b.x);
+      let line = "", end = null;
+      for (const i of r.its) { line += end == null ? "" : i.x - end > 6 ? "\t" : i.x - end > .8 ? " " : ""; line += i.s; end = i.x + i.w; }
+      out.push(line.trim());
+    }
+  }
+  return out;
+}
+const MON = { jan: 1, fev: 2, mar: 3, abr: 4, mai: 5, jun: 6, jul: 7, ago: 8, set: 9, out: 10, nov: 11, dez: 12 };
+function lineDate(s) {                                  // data no começo da linha: 15/11, 15/11/2026, 15 NOV, 15 de nov. de 2026
+  let m, d, mo, y;
+  if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})/))) { y = m[1]; mo = +m[2]; d = +m[3]; }
+  else if ((m = s.match(/^(\d{1,2})[\/.](\d{1,2})(?:[\/.](\d{4}|\d{2}))?(?!\d)/))) { d = +m[1]; mo = +m[2]; y = m[3]; }
+  else if ((m = s.match(/^(\d{1,2})\s*(?:de\s+)?(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-zç]*\.?(?:\s*(?:de\s+)?(\d{4}))?(?![a-z])/i))) { d = +m[1]; mo = MON[m[2].toLowerCase()]; y = m[3]; }
+  else return null;
+  if (!(d >= 1 && d <= 31 && mo >= 1 && mo <= 12)) return null;
+  if (y) y = y.length === 2 ? "20" + y : y;
+  else { const t = new Date(); y = t.getFullYear(); if (new Date(y, mo - 1, d) - t > 45 * 864e5) y--; }
+  return { date: y + "-" + pad(mo) + "-" + pad(d), rest: s.slice(m[0].length) };
+}
+const MONEY = /(^|\s)([-−+]?\s?(?:R\$\s?)?[-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})(\s?[DC](?![a-z])|\s?-)?(?=\s|$)/gi;
+function parsePdf(lines) {
+  const rows = [], hasSaldo = lines.some(l => /saldo/i.test(l));
+  let lastDate = "", sec = 0;
+  for (const raw of lines) {
+    let s = raw;
+    const dt = lineDate(s); if (dt) { lastDate = dt.date; s = dt.rest; }
+    s = s.replace(/\t/g, "  ").trim();
+    if (/total de entradas|^entradas\b|^cr[eé]ditos?\b/i.test(s)) { sec = 1; continue; }
+    if (/total de sa[ií]das|^sa[ií]das\b|^d[eé]bitos?\b/i.test(s)) { sec = -1; continue; }
+    if (/\bsaldo\b|^total\b|\bsubtotal\b|limite dispon|pagamento m[ií]nimo|^vencimento|fatura anterior|^data\b/i.test(s)) continue;
+    const ms = [...s.matchAll(MONEY)];
+    if (!ms.length || !lastDate) continue;
+    const m = ms.length >= 2 && hasSaldo ? ms[ms.length - 2] : ms[ms.length - 1];
+    const desc = s.slice(0, m.index).replace(/R\$\s*$/, "").replace(/\s+/g, " ").replace(/[\s\-–]+$/, "").trim();
+    if (desc.length < 2 || /^[\d\s.,\/-]+$/.test(desc)) continue;
+    const tok = m[2], suf = (m[3] || "").trim().toUpperCase();
+    const v = Math.abs(parseAmt(tok.replace(/[−+\-]/g, "")));
+    if (!(v > 0)) continue;
+    const sg = /[-−]/.test(tok) || suf === "D" || suf === "-" ? -1 : /\+/.test(tok) || suf === "C" ? 1 : sec;
+    rows.push({ date: lastDate, amount: sg ? sg * v : v, desc, unk: !sg });
+  }
+  return rows;
+}
+
+/* ---------- extrato da conta: entradas → receitas, saídas → gastos ---------- */
+const IN_RE = /recebid|recebiment|cr[eé]dito|sal[aá]rio|dep[oó]sito|estorno|reembolso|devolu|rendiment|proventos|pix recebido|ted recebida|doc recebido/i;
+const IGN_FAT = /pagamento (de |da )?fatura|pgto\.? (de )?fatura|fatura (do )?cart|pagto cart|pag(amento)? cart[aã]o|pagamento nubank|nu pagamentos.*fatura/i;
+const IGN_INV = /aplica[cç][aã]o|resgate|\brdb\b|\bcdb\b|\blci\b|\blca\b|poupan[cç]a|tesouro|investiment|caixinha|porquinho|guardad|cofrinho|entre contas|mesma titularidade|transf.*pr[oó]pria/i;
+function cleanDesc(t) {                                // "Compra no débito - PADARIA CENTRAL" → "Padaria Central"
+  let d = t.replace(/^(transfer[eê]ncia (recebida|enviada)( pelo pix)?|pix (recebido|enviado)|ted (recebida|enviada)|doc (recebido|enviado)|compra (no|com cart[aã]o de) d[eé]bito( via \w+)?|pagamento de boleto( efetuado)?|pag(to)?\.? boleto|d[eé]bito autom[aá]tico|pagamento|pix|ted)\b[\s:\-–]*/i, "").trim();
+  if (d.length < 2) d = t;
+  if (d === d.toUpperCase() && /[A-Z]/.test(d)) d = d.toLowerCase().replace(/(^|[\s\-\/*])([a-zà-ú])/g, (m, a, b) => a + b.toUpperCase());
+  return d;
+}
+function previewConta(valid) {
+  const box = $("iprev");
+  const key = (d, v, t) => [d, v.toFixed(2), (t || "").toLowerCase()].join("|");
+  const haveI = new Map(), haveG = new Map();
+  for (const r of S.incomes) if (!r.rec) { const k = key(r.date, r.amount, r.desc); haveI.set(k, (haveI.get(k) || 0) + 1); }
+  for (const x of S.items) if (!cardOf(x.pay)) { const k = key(x.date, x.amount, x.desc); haveG.set(k, (haveG.get(k) || 0) + 1); }
+  const usedRec = new Set(), ok = [];
+  let nFat = 0, nInv = 0, nRec = 0, dup = 0, tIn = 0, tOut = 0, nIn = 0, nOut = 0;
+  const near = (a, b) => Math.abs(a - b) <= Math.max(1, b * .03);
+  for (const r of valid) {
+    const amt = r.unk ? (IN_RE.test(r.desc) ? 1 : -1) * Math.abs(r.amount) : r.amount, v = Math.abs(amt), ym = r.date.slice(0, 7), cd = cleanDesc(r.desc);
+    if (IGN_FAT.test(r.desc)) { nFat++; continue; }
+    if (IGN_INV.test(r.desc)) { nInv++; continue; }
+    if (amt > 0) {
+      const fx = incOf(ym).find(x => x.rec && near(v, x.amount) && !usedRec.has(x.id + ym));
+      if (fx) { usedRec.add(fx.id + ym); nRec++; continue; }               // já está como receita fixa
+      const k = key(r.date, v, cd);
+      if (haveI.get(k) > 0) { haveI.set(k, haveI.get(k) - 1); dup++; continue; }
+      ok.push({ kind: "inc", date: r.date, amount: v, desc: cd }); nIn++; tIn += v;
+    } else {
+      const fx = S.items.find(x => x.rec && !cardOf(x.pay) && x.date.slice(0, 7) <= ym && (!x.to || x.to >= ym) && near(v, x.amount) && !usedRec.has(x.id + ym));
+      if (fx) { usedRec.add(fx.id + ym); nRec++; continue; }               // já está como conta fixa
+      const k = key(r.date, v, cd);
+      if (haveG.get(k) > 0) { haveG.set(k, haveG.get(k) - 1); dup++; continue; }
+      const pay = /\bpix\b/i.test(r.desc) ? "pix" : /saque/i.test(r.desc) ? "dinheiro" : "debito";
+      ok.push({ date: r.date, amount: v, desc: cd, pay, cat: guessCat(r.desc) }); nOut++; tOut += v;
+    }
+  }
+  imp.ok = ok;
+  const parts = [];
+  parts.push(nIn + (nIn === 1 ? " entrada" : " entradas") + " (" + brl(tIn) + ") viram receitas");
+  parts.push(nOut + (nOut === 1 ? " saída" : " saídas") + " (" + brl(tOut) + ") viram gastos");
+  if (nFat) parts.push(nFat + " pagamento(s) de fatura ignorado(s): as compras do cartão já contam");
+  if (nInv) parts.push(nInv + " aplicação(ões)/resgate(s) ignorado(s)");
+  if (nRec) parts.push(nRec + " já cadastrado(s) como receita ou conta fixa");
+  if (dup) parts.push(dup + " já existiam");
+  if (imp.length - valid.length) parts.push((imp.length - valid.length) + " linhas não reconhecidas");
+  box.textContent = parts.map(t => "• " + t).join("\n");
+  $("ibtn").disabled = !ok.length;
+}
+
 /* "Loja - Parcela 3/10", "LOJA PARC 03/10", "Loja (3/10)", "Loja 3 de 10" → parcela 3 de 10 */
 function splitParc(desc) {
   const m = desc.match(/\s*[-–—(]*\s*(parcela|parc\.?|pc)?\s*(\d{1,2})\s*(\/|\bde\b)\s*(\d{1,2})\s*\)?\s*$/i);
@@ -807,10 +952,11 @@ const parcKey = (pay, base, n, each, start) => [pay, nk(base), n, each.toFixed(2
 function preview() {
   const box = $("iprev"), card = $("i-card").value, inv = $("i-inv").value;
   const valid = imp.filter(r => r.date && isFinite(r.amount) && r.amount !== 0);
+  if (impMode === "conta") return previewConta(valid);
   const PAG = /^pagamento|pagamento (recebido|efetuado|de fatura)|^pgto|estorno|cr[eé]dito de/i;
   const buys = valid.filter(r => !PAG.test(r.desc));
   const neg = buys.filter(r => r.amount < 0).length, pos = buys.length - neg;
-  const sign = neg > pos || (neg === pos && imp.ofx) ? -1 : 1;
+  const sign = imp.pdf ? 1 : neg > pos || (neg === pos && imp.ofx) ? -1 : 1;
   const have = new Map();                       // quantas vezes cada lançamento já existe
   for (const x of S.items) { const k = [x.pay, x.date, x.amount.toFixed(2), (x.desc || "").toLowerCase()].join("|"); have.set(k, (have.get(k) || 0) + 1); }
   let skipPay = valid.length - buys.length, dup = 0, nBen = 0;
@@ -843,32 +989,60 @@ function preview() {
   }
   imp.ok = ok;
   const add = ok.filter(r => r.date), tot = add.filter(r => !cardOf(r.pay)?.ben).reduce((s, r) => s + (r.each || r.amount), 0);
-  box.textContent = imp.length ? (add.length + " lançamentos nesta fatura · " + brl(tot) +
+  box.textContent = (imp.length ? (add.length + " lançamentos nesta fatura: " + brl(tot) +
     (nParc ? " · " + nParc + " compras parceladas: as próximas parcelas já entram nas faturas seguintes" : "") +
     (nFix ? " · " + nFix + " parcelas importadas antes serão corrigidas" : "") +
     (nBen ? " · " + nBen + " do benefício (não contam)" : "") + (skipPay ? " · " + skipPay + " pagamentos/estornos ignorados" : "") + (dup ? " · " + dup + " já existiam" : "") +
-    (imp.length - valid.length ? " · " + (imp.length - valid.length) + " linhas não reconhecidas" : "")) : "";
+    (imp.length - valid.length ? " · " + (imp.length - valid.length) + " linhas não reconhecidas" : "")) : "").split(" · ").map(t => "• " + t).join("\n");
   $("ibtn").disabled = !ok.length;
 }
 const nk = t => norm(t).replace(/[^a-z0-9]/g, "");
 $("mImport").onclick = () => {
-  $("setdlg").close(); imp = []; $("i-file").value = ""; $("iprev").textContent = ""; $("ibtn").disabled = true;
+  $("setdlg").close(); imp = []; $("i-file").value = ""; $("iprev").textContent = ""; $("ibtn").disabled = true; setImpMode("card");
   $("i-card").innerHTML = S.cards.filter(c => !c.ben).map(c => `<option value="${esc(c.id)}">Cartão ${esc(c.name)}</option>`).join("") + CASH.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
   fillInvSelect(false); openD("idlg");
 };
 $("i-file").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  let text = await f.text();
-  if (text.includes("\uFFFD")) { try { text = new TextDecoder("windows-1252").decode(await f.arrayBuffer()); } catch (er) {} }
-  imp = parseFile(text);
+  imp = []; $("ibtn").disabled = true; $("iprev").textContent = "Lendo o arquivo…";
+  let mode = null;
+  try {
+    if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") {
+      const lines = await pdfLines(await f.arrayBuffer());
+      imp = parsePdf(lines); imp.pdf = true; mode = detectMode(lines.join("\n"), f.name);
+    } else {
+      let text = await f.text();
+      if (text.includes("\uFFFD")) { try { text = new TextDecoder("windows-1252").decode(await f.arrayBuffer()); } catch (er) {} }
+      imp = parseFile(text); mode = detectMode(text, f.name);
+    }
+  } catch (er) {
+    console.error(er); imp = [];
+    $("iprev").textContent = er?.name === "PasswordException" ? "Esse PDF está protegido por senha. No app do banco, exporte o extrato ou a fatura em CSV ou OFX, ou gere o PDF sem senha."
+      : "Não consegui ler esse arquivo. Tente o CSV ou OFX exportado pelo app do banco.";
+    return;
+  }
+  if (!mode) { const v = imp.filter(r => r.date && r.amount && !r.unk), n = v.filter(r => r.amount < 0).length; mode = n >= 2 && v.length - n >= 2 && Math.min(n, v.length - n) / v.length > .2 ? "conta" : impMode; }
+  setImpMode(mode);
   fillInvSelect(/\.txt$/i.test(f.name)); preview();
-  if (!imp.length) $("iprev").textContent = "Não encontrei lançamentos nesse arquivo.";
+  if (!imp.length) $("iprev").textContent = "Não encontrei lançamentos nesse arquivo." + (/\.pdf$/i.test(f.name) ? " Se o PDF for uma imagem escaneada, use o CSV ou OFX do banco." : "");
 };
 $("i-card").onchange = () => { fillInvSelect(false); preview(); };
 $("iform").onsubmit = e => {
   e.preventDefault();
   const card = $("i-card").value, inv = $("i-inv").value, c = cardOf(card);
-  const guess = d => /uber|99|posto|combust|estacion/i.test(d) ? "Transporte" : /mercado|supermerc|atacad|carrefour|assa[ií]|p[aã]o de a/i.test(d) ? "Mercado" : /ifood|rest|lanch|padar|caf[eé]|burger|pizza/i.test(d) ? "Alimentação" : /farm|drog|droga|hosp|cl[ií]nica|lab/i.test(d) ? "Saúde" : /netflix|spotify|cinema|ingresso|prime|disney/i.test(d) ? "Lazer" : "Outros";
+  const guess = guessCat;
+  if (impMode === "conta") {
+    const bI = S.items.slice(), bR = S.incomes.slice(), rows = imp.ok || [], now = Date.now();
+    for (const r of rows) {
+      if (r.kind === "inc") S.incomes.push({ id: uid(), amount: r.amount, desc: r.desc, date: r.date, rec: false, ts: now });
+      else S.items.push({ id: uid(), amount: r.amount, cat: r.cat || guess(r.desc), desc: r.desc, date: r.date, pay: r.pay, n: 1, ts: now });
+    }
+    const last = rows.map(r => r.date).sort().pop(); if (last) cur = last.slice(0, 7);
+    undoFn = () => { S.items = bI; S.incomes = bR; };
+    const ni = rows.filter(r => r.kind === "inc").length;
+    $("idlg").close(); save(); toast(ni + " receitas e " + (rows.length - ni) + " gastos importados", true);
+    return;
+  }
   const now = Date.now(), before = S.items.slice(), rows = imp.ok || [];
   const drop = new Set(rows.flatMap(r => r.remove || []));
   S.items = S.items.filter(x => !drop.has(x.id));
