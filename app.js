@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "21";
+const VERSION = "22";
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
   const n = +(sessionStorage.getItem("mg-reload") || 0);
@@ -368,9 +368,11 @@ function renderList(ap) {
   if (filter.startsWith("f:") && !q) {
     const c = cardOf(filter.slice(2)), tot = sum(es.filter(e => e.t === "g"), e => e.v), due = addM(cur, 1);
     const inv = ym => allParts().filter(p => p.card === c && mOf(p) === ym && !p.it.rec);
-    const opts = [-3, -2, -1, 1, 2, 3].map(k => { const r = addM(cur, k), ps = inv(r); return `<option value="${k}"${k === -1 ? " selected" : ""}>Fatura de ${ymLabel(r)} (vence ${c ? ddmm(dueDate(c, addM(r, 1))) : ""})${ps.length ? " · " + ps.length + " compra" + (ps.length > 1 ? "s" : "") + " " + brl(sum(ps, p => p.v)) : " · vazia"}</option>`; }).join("");
+    const lbl = r => `fatura de ${ymLabel(r)} (vence ${c ? ddmm(dueDate(c, addM(r, 1))) : ""})`;
+    const optsIn = [-3, -2, -1, 1, 2, 3].map(k => { const r = addM(cur, k), ps = inv(r); return ps.length ? `<option value="in:${k}">Da ${lbl(r)} · ${ps.length} compra${ps.length > 1 ? "s" : ""} ${brl(sum(ps, p => p.v))}</option>` : ""; }).join("") || `<option disabled>Nenhuma compra nas faturas vizinhas</option>`;
+    const optsOut = [-3, -2, -1, 1, 2, 3].map(k => `<option value="out:${k}">Para a ${lbl(addM(cur, k))}</option>`).join("");
     head = `<div class="fhead"><div><small>Você está na fatura ${esc(c?.name || "")} de ${mLong(cur).toLowerCase()}</small><b>${brl(tot)}</b><small>vence ${c ? ddmm(dueDate(c, due)) : ""} · conta no saldo de ${mLong(cur).toLowerCase()}</small></div>` +
-      (c ? `<p class="soft">Faltam compras aqui ou elas estão em outra fatura? Escolha a outra fatura:</p><label class="fld" style="margin:0 0 8px"><select id="mvSel">${opts}</select></label><div class="acts"><button class="btn sm pri" data-mvin>↓ Trazer para a de ${ymLabel(cur)}</button>${es.some(e => e.t === "g" && !e.p.it.rec) ? `<button class="btn sm" data-mvgo>Levar esta para lá</button>` : ""}</div>` : "") + `</div>`;
+      (c ? `<label class="fld" style="margin:10px 0 0"><select id="mvSel"><option value="">Juntar ou mover compras…</option><optgroup label="Trazer para a fatura de ${ymLabel(cur)}">${optsIn}</optgroup>${es.some(e => e.t === "g" && !e.p.it.rec) ? `<optgroup label="Levar esta fatura para">${optsOut}</optgroup>` : ""}</select></label>` : "") + `</div>`;
   }
   $("list").innerHTML = head + (groups.length ? groups.map(g => {
     const out = sum(g.es.filter(e => e.t === "g" && !e.p.ben), e => e.v);
@@ -388,10 +390,10 @@ function moveInv(src, k, show) {
   undoFn = () => { S.items = before; cur = from; };
   save(); toast(ids.size + " compra" + (ids.size > 1 ? "s" : "") + " movida" + (ids.size > 1 ? "s" : "") + " para a fatura de " + ymLabel(addM(src, k)), true);
 }
-$("list").addEventListener("click", e => {
-  const k = +($("mvSel")?.value || 0); if (!k) return;
-  if (e.target.closest("[data-mvin]")) moveInv(addM(cur, k), -k, cur);
-  else if (e.target.closest("[data-mvgo]")) moveInv(cur, k, addM(cur, k));
+$("list").addEventListener("change", e => {
+  if (e.target.id !== "mvSel" || !e.target.value) return;
+  const [t, k] = e.target.value.split(":"), n = +k;
+  if (t === "in") moveInv(addM(cur, n), -n, cur); else moveInv(cur, n, addM(cur, n));
 });
 
 /* ===================== PLANEJAR ===================== */
@@ -1201,6 +1203,22 @@ function renderImps() {
   $("impList").innerHTML = G.length ? G.map(gp => `<div class="row improw"><span class="mid"><b>${esc(gp.where || "Extrato")} · ${gp.n} lançamento${gp.n > 1 ? "s" : ""}</b><small>Importado em ${new Date(+gp.k).toLocaleDateString("pt-BR")} · compras de ${gp.d1 ? ddmm(gp.d1) : "?"} a ${gp.d2 ? ddmm(gp.d2) : "?"}${gp.g ? " · " + brl(gp.out) + " em gastos" : ""}${gp.r ? " · " + brl(gp.inc) + " em receitas" : ""}</small></span><button type="button" class="btn sm ${impArm === String(gp.k) ? "danger" : ""}" data-delimp="${gp.k}">${impArm === String(gp.k) ? "Confirmar" : "Excluir"}</button></div>`).join("")
     : `<p class="hint center">Nenhuma importação encontrada.</p>`;
 }
+/* apaga todos os lançamentos avulsos (gastos e receitas); mantém cartões, contas e receitas fixas e investimentos */
+let wipeArm = false, wipeT = 0;
+function wipeLbl() {
+  const n = S.items.filter(x => !x.rec).length + S.incomes.filter(x => !x.rec).length;
+  $("mWipe").querySelector("span").textContent = wipeArm ? "Toque de novo para apagar " + n + " lançamento" + (n === 1 ? "" : "s") : "Apagar todos os lançamentos";
+  $("mWipe").classList.toggle("armed", wipeArm);
+}
+$("mWipe").onclick = () => {
+  if (!wipeArm) { wipeArm = true; wipeLbl(); clearTimeout(wipeT); wipeT = setTimeout(() => { wipeArm = false; wipeLbl(); }, 5000); return; }
+  clearTimeout(wipeT); wipeArm = false;
+  const bI = S.items.slice(), bR = S.incomes.slice();
+  const n = S.items.filter(x => !x.rec).length + S.incomes.filter(x => !x.rec).length;
+  S.items = S.items.filter(x => x.rec); S.incomes = S.incomes.filter(x => x.rec);
+  undoFn = () => { S.items = bI; S.incomes = bR; };
+  save(); wipeLbl(); toast(n + " lançamentos apagados", true);
+};
 $("mImps").onclick = () => { impArm = null; renderImps(); openD("impdlg"); };
 $("impList").onclick = e => {
   const b = e.target.closest("[data-delimp]"); if (!b) return;

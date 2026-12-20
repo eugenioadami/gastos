@@ -360,3 +360,7 @@ dialog::backdrop { background: rgba(0,0,0,.42); }
 .improw .mid { flex: 1; min-width: 0; }
 .improw .btn { flex: none; height: 38px; padding: 0 14px; background: var(--soft); color: var(--ink); }
 .improw .btn.danger { background: #d93b3b; color: #fff; }
+
+.row.wipe span { color: #d93b3b; }
+.row.wipe.armed { background: #d93b3b; }
+.row.wipe.armed span { color: #fff; font-weight: 600; }
