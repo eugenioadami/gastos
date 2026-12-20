@@ -15,9 +15,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
-<meta name="app-version" content="8">
-<link rel="stylesheet" href="style.css?v=8">
-<script src="rescue.js?v=8"></script>
+<meta name="app-version" content="9">
+<link rel="stylesheet" href="style.css?v=9">
+<script src="rescue.js?v=9"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -192,7 +192,7 @@
     <button class="row" id="mRestore"><span>Restaurar backup</span><svg><use href="#i-chev"/></svg></button>
   </div>
   <input type="file" id="restoreFile" accept=".json,application/json" hidden>
-  <p class="hint center">Seus dados ficam só neste iPhone · versão 8</p>
+  <p class="hint center">Seus dados ficam só neste iPhone · versão 9</p>
   <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Fechar</button></div>
 </dialog>
 
@@ -274,6 +274,7 @@
       <label class="fld"><span>Em qual fatura lançar</span><select id="i-inv"></select></label>
     </div>
     <p id="iprev" class="hint card"></p>
+    <details id="idet" class="idet" hidden><summary id="isum"></summary><div id="ilines"></div></details>
     <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Cancelar</button><button type="submit" class="btn pri" id="ibtn" disabled>Importar</button></div>
   </form>
 </dialog>
@@ -300,6 +301,6 @@
   <div class="sheet-acts"><button type="button" class="btn ghost" id="qno">Cancelar</button><button type="button" class="btn pri" id="qyes">Confirmar</button></div>
 </dialog>
 
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

@@ -297,3 +297,16 @@ dialog::backdrop { background: rgba(0,0,0,.42); }
 .kinv strong { font-size: 18px; font-weight: 700; white-space: nowrap; }
 .kinv.paid small { color: var(--ok); }
 .kinv .btn.sm { background: var(--ok); color: #fff; margin-top: 8px; }
+
+/* importação: linha a linha */
+.idet { margin: 0 0 14px; background: var(--card); border-radius: 12px; overflow: hidden; }
+.idet summary { padding: 12px 14px; font-size: 14px; font-weight: 620; color: var(--info); cursor: pointer; }
+#ilines { max-height: 45vh; overflow: auto; border-top: 1px solid var(--line); }
+.il { display: grid; grid-template-columns: 40px 1fr auto; gap: 1px 8px; padding: 8px 14px; font-size: 13px; border-bottom: 1px solid var(--line); }
+.il span { color: var(--mute); }
+.il b { font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.il em { font-style: normal; font-weight: 620; font-variant-numeric: tabular-nums; }
+.il small { grid-column: 2 / -1; font-size: 12px; font-weight: 600; color: var(--ok); }
+.il.parc small { color: var(--fix); } .il.in small { color: var(--ok); }
+.il.skip small, .il.dup small { color: var(--mute); font-weight: 500; }
+.il.skip b, .il.dup b, .il.skip em, .il.dup em { color: var(--mute); }
