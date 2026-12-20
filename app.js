@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "14";
+const VERSION = "15";
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
   const n = +(sessionStorage.getItem("mg-reload") || 0);
@@ -76,6 +76,7 @@ function sanitize() {                                   // conserta registros in
   S.cards = (S.cards || []).filter(c => c && c.id).map(c => (c.close = +c.close || 1, c.due = +c.due || 10, c.name ||= "Cartão", c));
   S.invs = (S.invs || []).filter(v => v && v.id).map(v => (v.bal = Number(v.bal) || 0, v.rate = Number(v.rate) || 0, v.mon = Number(v.mon) || 0, v));
   for (const x of S.items) if (!CATS.some(c => c[0] === x.cat)) x.cat = "Outros";
+  if (!S.basisV) { S.basisV = 1; S.basis = "fatura"; }
   S.skip = (Array.isArray(S.skip) ? S.skip : []).filter(ym => /^\d{4}-\d{2}$/.test(ym));
   if (!S.skipV) { S.skipV = 1; if (S.items.some(x => x.date.startsWith("2026-12")) && !S.skip.includes("2026-12")) S.skip.push("2026-12"); }
 }
@@ -117,8 +118,10 @@ function parts(it) {
   return out;
 }
 const allParts = () => S.items.flatMap(parts);
-/* em que mês o gasto conta: no mês da compra (padrão) ou no mês em que a fatura vence */
-const mOf = p => S.basis === "fatura" ? p.ym : p.sm;
+/* em que mês o gasto conta: no mês em que a fatura é paga (padrão) ou no mês da compra */
+const mOf = p => S.basis === "compra" ? p.sm : p.ym;
+/* a fatura leva o nome do mês das compras: a que vence em janeiro é a "fatura de dezembro" */
+const invRef = ym => addM(ym, -1), invLbl = ym => ymLabel(invRef(ym));
 const invTotal = (c, ym, ap) => ap.filter(p => p.card === c && p.ym === ym).reduce((s, p) => s + p.v, 0);
 const isPaid = (c, ym) => !!S.paid[c.id]?.[ym];
 const incOf = ym => S.incomes.filter(r => r.rec ? r.date.slice(0, 7) <= ym && (!r.to || ym <= r.to) : r.date.slice(0, 7) === ym);
@@ -261,12 +264,12 @@ function cardTile(c, i, ap, today) {
   // mostra a fatura que importa agora: a fechada a pagar; se não houver, a aberta; se tudo zerado, a última que teve compras
   const ov = invTotal(c, o, ap);
   let lbl, val, sub = "";
-  if (cl) { lbl = "Fatura fechada · vence " + ddmm(cl.d); val = cl.v; sub = "Aberta (" + ymLabel(o) + "): " + brl(ov); }
-  else if (ov > 0 || !ap.some(p => p.card === c)) { lbl = "Fatura aberta · vence " + ddmm(dueDate(c, o)); val = ov; if (!ap.some(p => p.card === c)) sub = "Nenhuma compra lançada neste cartão"; }
+  if (cl) { lbl = "Fatura de " + invLbl(cl.ym) + " · vence " + ddmm(cl.d); val = cl.v; sub = "Aberta (" + invLbl(o) + "): " + brl(ov); }
+  else if (ov > 0 || !ap.some(p => p.card === c)) { lbl = "Fatura de " + invLbl(o) + " · vence " + ddmm(dueDate(c, o)); val = ov; if (!ap.some(p => p.card === c)) sub = "Nenhuma compra lançada neste cartão"; }
   else {
     const last = [...new Set(ap.filter(p => p.card === c && p.ym < o).map(p => p.ym))].sort().pop();
-    lbl = "Fatura aberta · vence " + ddmm(dueDate(c, o)); val = ov;
-    if (last) { lbl = "Fatura de " + ymLabel(last) + (isPaid(c, last) ? " · paga ✓" : " · venceu " + ddmm(dueDate(c, last))); val = invTotal(c, last, ap); sub = "Aberta (" + ymLabel(o) + "): " + brl(ov); }
+    lbl = "Fatura de " + invLbl(o) + " · vence " + ddmm(dueDate(c, o)); val = ov;
+    if (last) { lbl = "Fatura de " + invLbl(last) + (isPaid(c, last) ? " · paga ✓" : " · venceu " + ddmm(dueDate(c, last))); val = invTotal(c, last, ap); sub = "Aberta (" + invLbl(o) + "): " + brl(ov); }
   }
   return `<button class="ccard" style="background:linear-gradient(135deg,${GRAD[i % GRAD.length]})" data-card="${esc(c.id)}">
     <span class="cn">${esc(c.name)}${badge}</span><span class="cl">${lbl}</span><span class="cv">${brl(val)}</span>${sub ? `<span class="cs">${esc(sub)}</span>` : ""}${foot}</button>`;
@@ -345,7 +348,7 @@ function renderList(ap) {
   const s = stats(cur, ap), q = norm($("q").value.trim());
   $("lsum").innerHTML = `<div><small>Entrou</small><b class="pos">${brl(s.R)}</b></div><div><small>Saiu</small><b>${brl(s.G)}</b></div><div><small>Saldo</small><b class="${s.R - s.G < 0 ? "neg" : ""}">${brl(s.R - s.G)}</b></div>`;
   const F = [["all", "Tudo"], ["out", "Gastos"], ["inc", "Receitas"], ["fix", "Contas fixas"], ["parc", "Parcelas" + ((k => k ? " (" + k + ")" : "")(openParc(cur).length))], ...S.cards.map(c => ["c:" + c.id, c.name]), ["cash", "Pix, débito e dinheiro"]];
-  if (filter.startsWith("f:") && cardOf(filter.slice(2))) F.unshift([filter, "Fatura " + cardOf(filter.slice(2)).name + " · " + ymLabel(cur)]);
+  if (filter.startsWith("f:") && cardOf(filter.slice(2))) F.unshift([filter, "Fatura " + cardOf(filter.slice(2)).name + " · " + invLbl(cur)]);
   if (!F.some(f => f[0] === filter)) filter = "all";
   $("filters").innerHTML = F.map(([k, l]) => `<button aria-pressed="${filter === k}" data-f="${esc(k)}">${esc(l)}</button>`).join("");
   { const fb = $("filters"), on = fb.querySelector("[aria-pressed=true]"); if (on) fb.scrollLeft = Math.max(0, on.offsetLeft - fb.offsetLeft - 16); }
@@ -503,9 +506,9 @@ function updHint() {
   if (mode !== "g" || !c || c.ben) return;
   const rec = $("rec").checked, n = rec ? 1 : nInst, d = $("date").value || todayStr();
   const ym = !rec && editing?.inv && editing.pay === c.id ? editing.inv : dueYM(c, d), v = cents() / 100;
-  $("invHint").textContent = (rec ? "Todo mês na fatura, a partir de " : "Entra na fatura de ") + mLong(ym).toLowerCase() + "/" + ym.slice(0, 4) + " (vence " + ddmm(dueDate(c, ym)) + ")" +
+  $("invHint").textContent = (rec ? "Todo mês na fatura, a partir da de " : "Entra na fatura de ") + invLbl(ym) + " (vence " + ddmm(dueDate(c, ym)) + ")" +
     (n > 1 ? ". " + n + "x de " + brl(v / n) + ", até " + ymLabel(addM(ym, n - 1)) + "." : ".") +
-    (!rec && S.basis !== "fatura" ? " Conta como gasto de " + mLong(d.slice(0, 7)).toLowerCase() + "." : "");
+    (rec ? "" : S.basis === "compra" ? " Conta nos gastos de " + mLong(d.slice(0, 7)).toLowerCase() + ", mês da compra." : " Conta nos gastos de " + mLong(ym).toLowerCase() + ", quando você paga a fatura.");
 }
 $("segG").onclick = () => { mode = "g"; openSheet("g"); };
 $("segR").onclick = () => { mode = "r"; const v = cents(); openSheet("r"); if (v) setAmt(v / 100); };
@@ -550,7 +553,7 @@ $("sform").onsubmit = e => {
   else if (editing?.inv && editing.pay === pay) it.inv = editing.inv;
   upsert(S.items, it); S.lastPay = pay;
   $("sheet").close(); save();
-  toast(editing ? "Lançamento atualizado" : (rec ? "Conta fixa de " + brl(amount) + " adicionada" : "Gasto de " + brl(amount) + " adicionado") + (credit && !rec ? " na fatura " + ymLabel(it.inv || dueYM(c, date)) : ""));
+  toast(editing ? "Lançamento atualizado" : (rec ? "Conta fixa de " + brl(amount) + " adicionada" : "Gasto de " + brl(amount) + " adicionado") + (credit && !rec ? " na fatura de " + invLbl(it.inv || dueYM(c, date)) : ""));
 };
 /* Excluir algo que se repete: se começou antes do mês visto, encerra a partir dele (mantém o histórico) */
 function removeRec(list, x, label) {
@@ -611,7 +614,7 @@ function markPaid(id, ym) {
   const c = cardOf(id); if (!c) return;
   (S.paid[c.id] ||= {})[ym] = true;
   undoFn = () => { delete S.paid[c.id][ym]; };
-  save(); toast("Fatura de " + ymLabel(ym) + " marcada como paga", true);
+  save(); toast("Fatura de " + invLbl(ym) + " marcada como paga", true);
   if ($("kdlg").open) openCardSheet(c);
 }
 
@@ -629,16 +632,16 @@ function openCardSheet(c) {
     const o = openYM(c), prev = addM(o, -1), next = addM(o, 1), pv = invTotal(c, prev, ap), pd = dueDate(c, prev);
     if (pv > 0 && pd >= shiftDay(-20)) {
       const paid = isPaid(c, prev), n = daysTo(pd);
-      h += `<div class="kinv${paid ? " paid" : ""}"><div><b>Fatura fechada · ${ymLabel(prev)}</b><small>${paid ? "Paga ✓" : n >= 0 ? "Vence " + ddmm(pd) + " · " + whenTxt(n) : "Venceu em " + ddmm(pd)}</small>${paid ? "" : `<button class="btn sm" data-kpay="${prev}">Marcar como paga</button>`}</div><strong>${brl(pv)}</strong></div>`;
+      h += `<div class="kinv${paid ? " paid" : ""}"><div><b>Fatura de ${invLbl(prev)} · fechada</b><small>${paid ? "Paga ✓" : n >= 0 ? "Vence " + ddmm(pd) + " · " + whenTxt(n) : "Venceu em " + ddmm(pd)}</small>${paid ? "" : `<button class="btn sm" data-kpay="${prev}">Marcar como paga</button>`}</div><strong>${brl(pv)}</strong></div>`;
     }
-    h += `<div class="kinv"><div><b>Fatura aberta · ${ymLabel(o)}</b><small>Fecha ${ddmm(closeDate(c, o))} · vence ${ddmm(dueDate(c, o))}</small></div><strong>${brl(invTotal(c, o, ap))}</strong></div>`;
+    h += `<div class="kinv"><div><b>Fatura de ${invLbl(o)} · aberta</b><small>Fecha ${ddmm(closeDate(c, o))} · vence ${ddmm(dueDate(c, o))}</small></div><strong>${brl(invTotal(c, o, ap))}</strong></div>`;
     const nv = invTotal(c, next, ap);
-    if (nv > 0) h += `<div class="kinv"><div><b>Próxima fatura · ${ymLabel(next)}</b><small>Parcelas e contas fixas já lançadas</small></div><strong>${brl(nv)}</strong></div>`;
+    if (nv > 0) h += `<div class="kinv"><div><b>Fatura de ${invLbl(next)} · próxima</b><small>Parcelas e contas fixas já lançadas</small></div><strong>${brl(nv)}</strong></div>`;
     if (c.limit > 0) { const u = cardUsed(c, ap, today); h += `<div class="kinv"><div><b>Limite</b><small>Usado ${brl(u)} de ${brl(c.limit)}</small></div><strong class="${c.limit - u < 0 ? "neg" : "pos"}">${brl(c.limit - u)}</strong></div>`; }
     const yms = [...new Set(ap.filter(p => p.card === c && !p.ben).map(p => p.ym))].filter(ym => ym >= addM(o, -12) && ym <= addM(o, 12)).sort().reverse();
     if (yms.length) h += `<p class="glbl" style="margin:16px 4px 6px">Faturas deste cartão</p><div class="group">` + yms.map(ym => {
       const v = invTotal(c, ym, ap), st = ym > o ? "futura" : ym === o ? "aberta" : isPaid(c, ym) ? "paga ✓" : dueDate(c, ym) >= todayStr() ? "fechada" : "já venceu";
-      return `<button class="krow" data-kym="${ym}"><span><b>${ymLabel(ym)}</b><small>vence ${ddmm(dueDate(c, ym))} · ${st}</small></span><strong>${brl(v)}</strong>${ico("i-chev")}</button>`;
+      return `<button class="krow" data-kym="${ym}"><span><b>Fatura de ${invLbl(ym)}</b><small>vence ${ddmm(dueDate(c, ym))} · ${st}</small></span><strong>${brl(v)}</strong>${ico("i-chev")}</button>`;
     }).join("") + `</div>`;
     else h += `<p class="hint card">Nenhuma compra neste cartão ainda. Lance pelo + ou importe a fatura em Ajustes › Importar, no modo “Fatura do cartão”.</p>`;
     $("klist").textContent = "Ver compras da fatura aberta";
@@ -695,7 +698,7 @@ $("cdel").onclick = async () => {
 /* ---------- ajustes ---------- */
 function openSettings() {
   const now = NOW();
-  $("basis").checked = S.basis !== "fatura"; basisTxt();
+  $("basis").checked = S.basis === "compra"; basisTxt();
   $("setCards").innerHTML = S.cards.map(c => `<button class="row" data-editcard="${esc(c.id)}"><span class="mid"><b>${esc(c.name)}</b><small>${c.ben ? "Vale alimentação/refeição" : "Fecha dia " + c.close + " · vence dia " + c.due + (c.limit ? " · limite " + brl(c.limit) : "")}</small></span>${ico("i-chev")}</button>`).join("") +
     `<button class="row add" data-editcard="">${ico("i-plus")}<span>Adicionar cartão</span></button>`;
   const incs = S.incomes.filter(r => r.rec && (!r.to || r.to >= now)), fx = S.items.filter(x => x.rec && (!x.to || x.to >= now));
@@ -791,7 +794,7 @@ function tips(ap, M) {
     out.push([p > 15 ? "warn" : "info", "Parcelas: " + Math.round(p) + "% da receita do próximo mês", (p > 15 ? "Evite novas compras parceladas por enquanto. " : "") + (free ? "A partir de " + ymLabel(free) + " as parcelas atuais acabam e sobram mais " + brl(next.parc) + " por mês." : "")]);
   }
   // cartões
-  if (R && next.card / R > 0.4) out.push(["warn", "Fatura alta no próximo mês", "As faturas de " + ymLabel(addM(now, 1)) + " já somam " + brl(next.card) + ", " + Math.round(next.card / R * 100) + "% da receita."]);
+  if (R && next.card / R > 0.4) out.push(["warn", "Fatura alta no próximo mês", "As faturas que vencem em " + ymLabel(addM(now, 1)) + " já somam " + brl(next.card) + ", " + Math.round(next.card / R * 100) + "% da receita."]);
   // pequenas compras frequentes
   const small = base.map(s => s.ps.filter(p => p.kind === "var" && p.v < 60 && /Alimentação|Lazer|Compras/.test(p.it.cat)));
   const nSmall = sum(small, a => a.length) / base.length, vSmall = sum(small, a => sum(a, p => p.v)) / base.length;
@@ -858,7 +861,7 @@ function fillInvSelect(isShortcut) {
   if (!c) { $("i-inv").innerHTML = '<option value="">Pela data da compra</option>'; return; }
   const o = openYM(c);
   $("i-inv").innerHTML = '<option value="">Pela data da compra</option>' +
-    [-3, -2, -1, 0, 1].map(k => { const ym = addM(o, k); return `<option value="${ym}">Fatura de ${ymLabel(ym)} (vence ${ddmm(dueDate(c, ym))})</option>`; }).join("");
+    [-3, -2, -1, 0, 1].map(k => { const ym = addM(o, k); return `<option value="${ym}">Fatura de ${invLbl(ym)} (vence ${ddmm(dueDate(c, ym))})</option>`; }).join("");
   $("i-inv").value = isShortcut ? "" : addM(o, -1);
 }
 /* ---------- modo da importação: fatura do cartão ou extrato da conta ---------- */
@@ -1079,13 +1082,14 @@ const nk = t => norm(t).replace(/[^a-z0-9]/g, "");
 function basisTxt() {
   const c = S.cards.find(x => !x.ben), on = $("basis").checked, now = NOW();
   const due = c ? dueYM(c, todayStr()) : addM(now, 1);
+  const f = "fatura de " + mLong(invRef(due)).toLowerCase() + (c ? " do " + c.name : "");
   $("basisSub").textContent = on
-    ? "Ligado: uma compra de hoje conta em " + mLong(now).toLowerCase() + ", mesmo que a fatura" + (c ? " do " + c.name : "") + " vença em " + ddmm(dueDate(c || { due: 10 }, due)) + ". Recomendado."
-    : "Desligado: uma compra de hoje só conta em " + mLong(due).toLowerCase() + ", quando a fatura" + (c ? " do " + c.name : "") + " vence. As faturas importadas saem do mês da compra e aparecem no mês do vencimento.";
+    ? "Ligado: uma compra de hoje entra na " + f + " e já conta nos gastos de " + mLong(now).toLowerCase() + ", o mês da compra."
+    : "Desligado (padrão): uma compra de hoje entra na " + f + " e conta nos gastos de " + mLong(due).toLowerCase() + ", quando você paga (vence " + ddmm(dueDate(c || { due: 10 }, due)) + ").";
 }
 $("basis").onchange = e => {
   S.basis = e.target.checked ? "compra" : "fatura"; save(); basisTxt();
-  toast(e.target.checked ? "Gastos do cartão de volta ao mês da compra" : "Gastos do cartão movidos para o mês em que cada fatura vence (nada foi apagado)", false);
+  toast(e.target.checked ? "Gastos do cartão agora contam no mês da compra (nada foi apagado)" : "Gastos do cartão contam no mês em que você paga a fatura", false);
 };
 $("mImport").onclick = () => {
   $("setdlg").close(); imp = []; $("i-file").value = ""; $("iprev").textContent = ""; $("idet").hidden = true; $("ibtn").disabled = true; setImpMode("card");
