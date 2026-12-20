@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "16";
+const VERSION = "17";
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
   const n = +(sessionStorage.getItem("mg-reload") || 0);
@@ -363,11 +363,30 @@ function renderList(ap) {
   if (q) es = es.filter(e => norm(e.t === "r" ? (e.r.desc || "receita") : (e.p.it.desc || "") + " " + e.p.it.cat).includes(q));
   const groups = [];
   for (const e of es) { const g = groups[groups.length - 1]; if (g && g.d === e.date) g.es.push(e); else groups.push({ d: e.date, es: [e] }); }
-  $("list").innerHTML = groups.length ? groups.map(g => {
+  // vendo uma fatura: cabeçalho com total e opção de mover a fatura inteira de mês
+  let head = "";
+  if (filter.startsWith("f:") && !q) {
+    const c = cardOf(filter.slice(2)), tot = sum(es.filter(e => e.t === "g"), e => e.v), due = addM(cur, 1);
+    head = `<div class="fhead"><div><small>Fatura ${esc(c?.name || "")} de ${mLong(cur).toLowerCase()}</small><b>${brl(tot)}</b><small>vence ${c ? ddmm(dueDate(c, due)) : ""} · conta no saldo de ${mLong(cur).toLowerCase()}</small></div>` +
+      (es.some(e => e.t === "g" && !e.p.it.rec) ? `<p class="soft">A fatura está no mês errado? Mova todas as compras dela:</p><div class="acts"><button class="btn sm" data-mv="-1">← Para ${ymLabel(addM(cur, -1))}</button><button class="btn sm" data-mv="1">Para ${ymLabel(addM(cur, 1))} →</button></div>` : "") + `</div>`;
+  }
+  $("list").innerHTML = head + (groups.length ? groups.map(g => {
     const out = sum(g.es.filter(e => e.t === "g" && !e.p.ben), e => e.v);
     return `<p class="day"><span>${esc(dayLabel(g.d))}</span><span>${out ? brl(out) : ""}</span></p><div class="panel">${g.es.map(e => entryRow(e)).join("")}</div>`;
-  }).join("") : `<div class="panel" style="margin-top:14px">${q || filter !== "all" ? empty("Nada encontrado", "Tente outra busca ou filtro.") : empty("Nenhum lançamento em " + mLong(cur).toLowerCase(), "", '<br><button class="btn pri" data-new="g">Lançar um gasto</button>')}</div>`;
+  }).join("") : `<div class="panel" style="margin-top:14px">${q || filter !== "all" ? empty("Nada encontrado", "Tente outra busca ou filtro.") : empty("Nenhum lançamento em " + mLong(cur).toLowerCase(), "", '<br><button class="btn pri" data-new="g">Lançar um gasto</button>')}</div>`);
 }
+/* move todas as compras (não fixas) da fatura vista para a fatura anterior/seguinte */
+function moveInv(k) {
+  const id = filter.slice(2), c = cardOf(id); if (!c) return;
+  const ids = new Set(allParts().filter(p => p.card === c && mOf(p) === cur && !p.it.rec).map(p => p.it.id));
+  if (!ids.size) return;
+  const before = S.items.map(x => ({ ...x }));
+  for (const x of S.items) if (ids.has(x.id)) x.inv = addM(x.inv || dueYM(c, x.date), k);
+  const from = cur; cur = addM(cur, k);
+  undoFn = () => { S.items = before; cur = from; };
+  save(); toast(ids.size + " compra" + (ids.size > 1 ? "s" : "") + " movida" + (ids.size > 1 ? "s" : "") + " para a fatura de " + ymLabel(cur), true);
+}
+$("list").addEventListener("click", e => { const b = e.target.closest("[data-mv]"); if (b) moveInv(+b.dataset.mv); });
 
 /* ===================== PLANEJAR ===================== */
 function renderPlan(ap, M) {
