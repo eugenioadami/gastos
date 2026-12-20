@@ -36,8 +36,8 @@ function parseDate(s) {
 
 /* ===================== dados (só neste aparelho) ===================== */
 const KEY = "meus-gastos-v2";
-let S = { cards: [], items: [], budget: 0, paid: {}, lastPay: "pix" };
-try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) {}
+let S = { cards: [], items: [], incomes: [], paid: {}, lastPay: "pix" };
+try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); S.incomes ||= []; } catch (e) {}
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch (e) { toast("Não consegui salvar: armazenamento cheio ou bloqueado"); }
@@ -55,56 +55,108 @@ function dueYM(c, date) {                              // fatura (mês de vencim
 const dueDate = (c, ym) => ym + "-" + pad(Math.min(c.due, dim(ym)));
 const closeDate = (c, ym) => { const cm = addM(ym, -dOff(c)); return cm + "-" + pad(Math.min(c.close, dim(cm))); };
 const openYM = c => dueYM(c, todayStr());
+const NOW = () => todayStr().slice(0, 7);
+let horizon = addM(NOW(), 24);                         // até onde as contas fixas são projetadas
 
-function parts(it) {                                    // cada parcela: {ym, v, i, n, card}
+/* Cada gasto vira "parcelas" no mês em que o dinheiro sai:
+   cartão → mês de vencimento da fatura; Pix/débito/dinheiro → mês da compra.
+   kind: var (variável), parc (parcelado), fix (conta fixa), ben (VA/VR, não conta) */
+function one(it, date, kind) {
   const c = cardOf(it.pay);
-  if (!c || c.ben) return [{ ym: it.date.slice(0, 7), v: it.amount, i: 1, n: 1, card: c || null, ben: !!c?.ben }];
-  const n = Math.max(1, it.n | 0), base = it.inv || dueYM(c, it.date);
+  if (!c || c.ben) return [{ ym: date.slice(0, 7), v: it.amount, i: 1, n: 1, card: c || null, ben: !!c?.ben, kind: c?.ben ? "ben" : kind, date, it }];
+  const n = kind === "fix" ? 1 : Math.max(1, it.n | 0), base = (kind !== "fix" && it.inv) || dueYM(c, date);
   const each = Math.floor(it.amount * 100 / n) / 100;
   return Array.from({ length: n }, (_, i) => ({
-    ym: addM(base, i), i: i + 1, n, card: c,
+    ym: addM(base, i), i: i + 1, n, card: c, date, it,
+    kind: kind === "fix" ? "fix" : n > 1 ? "parc" : "var",
     v: i === n - 1 ? Math.round((it.amount - each * (n - 1)) * 100) / 100 : each
   }));
 }
-const allParts = () => S.items.flatMap(it => parts(it).map(p => Object.assign(p, { it })));
+function parts(it) {
+  if (!it.rec) return one(it, it.date, "var");
+  const out = [], day = +it.date.slice(8, 10), end = it.to && it.to < horizon ? it.to : horizon;
+  for (let ym = it.date.slice(0, 7); ym <= end; ym = addM(ym, 1)) out.push(...one(it, ym + "-" + pad(Math.min(day, dim(ym))), "fix"));
+  return out;
+}
+const allParts = () => S.items.flatMap(parts);
 const invTotal = (c, ym, ap) => ap.filter(p => p.card === c && p.ym === ym).reduce((s, p) => s + p.v, 0);
 const isPaid = (c, ym) => !!S.paid[c.id]?.[ym];
+const incOf = ym => S.incomes.filter(r => r.rec ? r.date.slice(0, 7) <= ym && (!r.to || ym <= r.to) : r.date.slice(0, 7) === ym);
+const sum = (a, f) => a.reduce((s, x) => s + f(x), 0);
 
-/* ===================== tela ===================== */
-let cur = todayStr().slice(0, 7), editing = null, cat = "Alimentação", lastDel = null;
+function stats(ym, ap) {
+  const ps = ap.filter(p => p.ym === ym && !p.ben);
+  const s = { ym, R: sum(incOf(ym), r => r.amount), G: 0, fix: 0, parc: 0, var: 0, card: 0, cash: 0, cashVar: 0, cats: {}, ps };
+  for (const p of ps) {
+    s.G += p.v; s[p.kind] += p.v;
+    if (p.card) s.card += p.v; else { s.cash += p.v; if (p.kind === "var") s.cashVar += p.v; }
+    s.cats[p.it.cat] = (s.cats[p.it.cat] || 0) + p.v;
+  }
+  return s;
+}
+
+/* Previsões: média dos últimos 6 meses com gastos; mês atual pelo ritmo de gastos */
+function model(ap) {
+  const now = NOW(), t = todayStr(), day = +t.slice(8, 10), D = dim(now);
+  const hist = [];
+  for (let k = 1; k <= 6; k++) { const s = stats(addM(now, -k), ap); if (s.G > 0) hist.push(s); }
+  const cur = stats(now, ap), avg = f => hist.length ? sum(hist, f) / hist.length : 0;
+  const avgCashVar = avg(s => s.cashVar);
+  const estCash = day < 5 ? Math.max(cur.cashVar, avgCashVar) : Math.max(cur.cashVar, cur.cashVar / day * D);
+  const curProj = cur.G - cur.cashVar + estCash;
+  const avgVar = hist.length ? avg(s => s.var) : cur.var - cur.cashVar + estCash;
+  const avgG = hist.length ? avg(s => s.G) : curProj;
+  const gOf = (ym, s = stats(ym, ap)) => ym < now ? s.G : ym === now ? curProj : s.fix + s.parc + Math.max(s.var, avgVar);
+  return { now, cur, curProj, avgVar, avgG, hist, gOf, avg };
+}
+
+/* ===================== tela: mês ===================== */
+let cur = NOW(), py = +NOW().slice(0, 4), view = "mes", editing = null, cat = "Alimentação", undoFn = null;
+const mLong = ym => MESES_L[+ym.slice(5, 7) - 1];
 
 function render() {
-  const ap = allParts(), today = todayStr(), nowYM = today.slice(0, 7);
-  const mName = MESES_L[+cur.slice(5, 7) - 1] + " " + cur.slice(0, 4);
-  $("mlabel").textContent = mName;
+  const now = NOW();
+  horizon = [addM(now, 24), py + "-12", cur].sort().pop();
+  const ap = allParts(), M = model(ap);
+  view === "mes" ? renderMes(ap, M) : renderPainel(ap, M);
+}
 
-  // -------- destaque do mês --------
-  const listP = ap.filter(p => p.ym === cur), mp = listP.filter(p => !p.ben);   // benefício (VA/VR) não conta
-  const tot = mp.reduce((s, p) => s + p.v, 0);
-  const big = $("hbig");
-  big.classList.remove("neg");
-  if (S.budget > 0 && cur >= nowYM) {
-    const r = S.budget - tot;
-    $("hlabel").textContent = cur === nowYM ? "Ainda pode gastar este mês" : "Pode gastar em " + mName;
-    big.textContent = brl(r);
-    if (r < 0) big.classList.add("neg");
-    $("meter").style.width = Math.min(100, tot / S.budget * 100) + "%";
-    if (cur === nowYM && r > 0) {
-      const left = dim(cur) - +today.slice(8, 10) + 1;
-      $("hsub").textContent = "≈ " + brl(r / left) + " por dia · já foram " + brl(tot);
-    } else $("hsub").textContent = (cur === nowYM ? "Gasto " : "Já comprometido ") + brl(tot) + " de " + brl(S.budget);
+function renderMes(ap, M) {
+  const today = todayStr(), now = M.now, mName = mLong(cur) + " " + cur.slice(0, 4), ml = mLong(cur).toLowerCase();
+  $("mlabel").textContent = mName;
+  const s = stats(cur, ap), listP = ap.filter(p => p.ym === cur);
+  const g = M.gOf(cur, s), fore = cur >= now;
+
+  // -------- destaque --------
+  const big = $("hbig"); big.classList.remove("neg");
+  if (s.R > 0) {
+    const r = s.R - g;
+    $("hlabel").textContent = cur < now ? "Sobrou em " + ml : "Sobra prevista em " + ml;
+    big.textContent = brl(r); if (r < 0) big.classList.add("neg");
+    $("meter").style.width = Math.min(100, g / s.R * 100) + "%";
+    $("hsub").textContent = "Receitas " + brl(s.R) + " · gastos " + brl(g) + (fore && Math.abs(g - s.G) > 0.5 ? " (previsão)" : "");
   } else {
-    $("hlabel").textContent = "Total de " + mName;
-    big.textContent = brl(tot);
-    $("meter").style.width = S.budget > 0 ? Math.min(100, tot / S.budget * 100) + "%" : "0";
-    $("hsub").textContent = S.budget > 0 ? "Orçamento: " + brl(S.budget) : "Defina um orçamento mensal";
+    $("hlabel").textContent = "Gasto em " + ml;
+    big.textContent = brl(s.G); $("meter").style.width = "0";
+    $("hsub").textContent = "Cadastre suas receitas para ver quanto sobra";
   }
+
+  // -------- resumo --------
+  const tile = (l, v, k) => `<div class="${k || ""}"><small>${l}</small><b>${brl(v)}</b></div>`;
+  $("sum").innerHTML = tile("Receitas", s.R, "inc") + tile(cur === now ? "Gasto até agora" : cur > now ? "Já comprometido" : "Gasto total", s.G, "tot") +
+    tile("Contas fixas", s.fix) + tile("Parcelas", s.parc) + tile("Variáveis", s.var) +
+    tile("Nos cartões", s.card) + tile("Pix, débito e dinheiro", s.cash);
+
+  // -------- receitas --------
+  const incs = incOf(cur);
+  $("incs").innerHTML = incs.length ? incs.map(r => `<button class="it" data-inc="${esc(r.id)}"><span class="dot" style="background:var(--ok)"></span><div><p>${esc(r.desc || "Receita")}</p><small>${r.rec ? "Fixa, todo mês" : "Só neste mês"} · dia ${r.date.slice(8, 10)}</small></div><strong class="pos">+ ${brl(r.amount)}</strong></button>`).join("")
+    : '<p class="empty">Nenhuma receita neste mês. Toque em “+ Receita”.</p>';
 
   // -------- cartões --------
   $("cards").innerHTML = S.cards.map(c => {
     if (c.ben) {
-      const used = listP.filter(p => p.card === c).reduce((s, p) => s + p.v, 0);
-      return `<section class="cc ben"><header><h4>${esc(c.name)}</h4><button data-edit-card="${esc(c.id)}">Editar</button></header><div class="inv"><div>Usado em ${esc(MESES_L[+cur.slice(5, 7) - 1].toLowerCase())}<small>Benefício (VA/VR) · não entra nos seus gastos</small></div><b>${brl(used)}</b></div></section>`;
+      const used = sum(listP.filter(p => p.card === c), p => p.v);
+      return `<section class="cc ben"><header><h4>${esc(c.name)}</h4><button data-edit-card="${esc(c.id)}">Editar</button></header><div class="inv"><div>Usado em ${esc(ml)}<small>Benefício (VA/VR) · não entra nos seus gastos</small></div><b>${brl(used)}</b></div></section>`;
     }
     const open = openYM(c), prev = addM(open, -1);
     let h = "";
@@ -113,14 +165,13 @@ function render() {
       const days = Math.round((new Date(pd + "T12:00") - new Date(today + "T12:00")) / 864e5);
       h += `<div class="inv"><div>Fatura fechada<small class="${days <= 3 ? "warn" : ""}">vence ${ddmm(pd)} · ${days === 0 ? "hoje" : days === 1 ? "amanhã" : "em " + days + " dias"}</small><button class="pay" data-pay="${esc(c.id)}" data-ym="${prev}">Marcar como paga</button></div><b>${brl(pv)}</b></div>`;
     }
-    const ov = invTotal(c, open, ap);
-    h += `<div class="inv"><div>Fatura aberta<small>fecha ${ddmm(closeDate(c, open))} · vence ${ddmm(dueDate(c, open))}</small></div><b>${brl(ov)}</b></div>`;
+    h += `<div class="inv"><div>Fatura aberta<small>fecha ${ddmm(closeDate(c, open))} · vence ${ddmm(dueDate(c, open))}</small></div><b>${brl(invTotal(c, open, ap))}</b></div>`;
     const nv = invTotal(c, addM(open, 1), ap);
-    if (nv > 0) h += `<div class="inv"><div>Próximas parcelas<small>fatura de ${ymLabel(addM(open, 1))}</small></div><b>${brl(nv)}</b></div>`;
+    if (nv > 0) h += `<div class="inv"><div>Próximas parcelas e fixas<small>fatura de ${ymLabel(addM(open, 1))}</small></div><b>${brl(nv)}</b></div>`;
     if (c.limit > 0) {
-      const used = [...new Set(ap.filter(p => p.card === c).map(p => p.ym))]
+      const used = [...new Set(ap.filter(p => p.card === c && p.ym <= addM(now, 24)).map(p => p.ym))]
         .filter(ym => dueDate(c, ym) >= today && !isPaid(c, ym))
-        .reduce((s, ym) => s + invTotal(c, ym, ap), 0);
+        .reduce((t, ym) => t + sum(ap.filter(p => p.card === c && p.ym === ym && p.kind !== "fix"), p => p.v) + (ym === open || ym === prev ? sum(ap.filter(p => p.card === c && p.ym === ym && p.kind === "fix"), p => p.v) : 0), 0);
       const free = c.limit - used, pct = Math.min(100, Math.max(0, used / c.limit * 100));
       h += `<div class="lim">Limite disponível: <b style="color:var(--${free < 0 ? "red" : "ink"})">${brl(free)}</b> de ${brl(c.limit)}<div class="bar"><i style="width:${pct}%;background:${pct > 85 ? "var(--red)" : "var(--ink)"}"></i></div></div>`;
     }
@@ -128,28 +179,141 @@ function render() {
   }).join("") + `<button class="add-card" id="addCard">+ Adicionar cartão</button>`;
 
   // -------- categorias --------
-  const by = {};
-  mp.forEach(p => by[p.it.cat] = (by[p.it.cat] || 0) + p.v);
-  const rows = Object.entries(by).sort((a, b) => b[1] - a[1]), mx = rows[0]?.[1] || 1;
+  const rows = Object.entries(s.cats).sort((a, b) => b[1] - a[1]), mx = rows[0]?.[1] || 1;
   $("cats").innerHTML = rows.length
     ? rows.map(([c, v]) => `<div class="cat"><b>${esc(c)}</b><div class="bar"><i style="width:${v / mx * 100}%;background:${color(c)}"></i></div><em>${brl(v)}</em></div>`).join("")
     : '<p class="empty">Nada lançado neste mês.</p>';
 
   // -------- lançamentos --------
-  $("ltitle").textContent = "Lançamentos de " + MESES_L[+cur.slice(5, 7) - 1].toLowerCase();
-  const sorted = listP.slice().sort((a, b) => b.it.date.localeCompare(a.it.date) || (b.it.ts || 0) - (a.it.ts || 0));
+  $("ltitle").textContent = "Lançamentos de " + ml;
+  const sorted = listP.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.it.ts || 0) - (a.it.ts || 0));
   let html = "", last = "";
   for (const p of sorted) {
     const x = p.it;
-    if (x.date !== last) {
-      last = x.date;
-      const d = new Date(x.date + "T12:00");
-      html += `<div class="day">${esc(d.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" }))}</div>`;
+    if (p.date !== last) {
+      last = p.date;
+      html += `<div class="day">${esc(new Date(p.date + "T12:00").toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" }))}</div>`;
     }
-    const how = p.ben ? p.card.name + " · benefício, não conta" : p.card ? p.card.name + (p.n > 1 ? " · parcela " + p.i + "/" + p.n : "") : (CASH.find(c => c[0] === x.pay)?.[1] || "");
-    html += `<button class="it" data-id="${esc(x.id)}"><span class="dot" style="background:${color(x.cat)}"></span><div><p>${esc(x.desc || x.cat)}</p><small>${esc(x.cat)} · ${esc(how)}</small></div><strong>${brl(p.v)}</strong></button>`;
+    const where = p.card ? p.card.name : (CASH.find(c => c[0] === x.pay)?.[1] || "");
+    const how = p.ben ? where + " · benefício, não conta" : where + (p.kind === "fix" ? " · conta fixa" : p.n > 1 ? " · parcela " + p.i + "/" + p.n : "");
+    html += `<button class="it${p.ben ? " muted" : ""}" data-id="${esc(x.id)}"><span class="dot" style="background:${color(x.cat)}"></span><div><p>${esc(x.desc || x.cat)}</p><small>${esc(x.cat)} · ${esc(how)}</small></div><strong>${brl(p.v)}</strong></button>`;
   }
   $("list").innerHTML = html || '<p class="empty">Toque em “+ Novo gasto” para começar.</p>';
+}
+
+/* ===================== tela: painel ===================== */
+function renderPainel(ap, M) {
+  const now = M.now, nowY = +now.slice(0, 4);
+  $("ylabel").textContent = py;
+  const months = Array.from({ length: 12 }, (_, i) => {
+    const ym = py + "-" + pad(i + 1), s = stats(ym, ap), g = M.gOf(ym, s);
+    return { ym, s, R: s.R, g, saved: s.R - g, fut: ym > now, curr: ym === now };
+  });
+  const used = months.filter(m => m.R > 0 || m.g > 0);
+  const totR = sum(months, m => m.R), totG = sum(months, m => m.g), totS = totR - totG;
+  const real = months.filter(m => m.ym < now), savedSoFar = sum(real, m => m.saved);
+
+  // -------- destaque e números --------
+  const big = $("phbig"); big.classList.toggle("neg", totS < 0);
+  big.textContent = brl(totS);
+  $("phlabel").textContent = py < nowY ? "Guardado em " + py : "Previsão para guardar em " + py;
+  const curM = months.find(m => m.curr);
+  $("phsub").textContent = curM ? "Este mês: " + brl(curM.saved) + " previstos" + (curM.R ? " (" + Math.round(curM.saved / curM.R * 100) + "% da receita)" : "")
+    : py > nowY ? "Baseado nas receitas fixas, parcelas e na sua média de gastos" : "";
+  const k = (l, v, sub) => `<div><small>${l}</small><b>${brl(v)}</b>${sub ? `<span>${sub}</span>` : ""}</div>`;
+  $("kpis").innerHTML = k("Receitas no ano", totR, py >= nowY ? "inclui previstas" : "") + k("Gastos no ano", totG, py >= nowY ? "inclui previsão" : "") +
+    k("Média mensal de gastos", M.avgG, M.hist.length ? "últimos " + M.hist.length + (M.hist.length > 1 ? " meses" : " mês") : "estimada pelo mês atual") +
+    k(py < nowY ? "Guardado no ano" : "Guardado até agora", py < nowY ? totS : savedSoFar, py < nowY ? "" : "meses já fechados");
+
+  // -------- gráfico mês a mês --------
+  const mx = Math.max(1, ...months.map(m => Math.max(m.R, m.g)));
+  $("chart").innerHTML = used.length ? months.map(m => `<div class="crow${m.curr ? " now" : ""}${m.fut ? " fut" : ""}">
+    <span class="cm">${MESES[+m.ym.slice(5, 7) - 1]}</span>
+    <div class="cb"><i class="r" style="width:${m.R / mx * 100}%"></i><i class="g" style="width:${m.g / mx * 100}%"></i></div>
+    <em class="${m.saved < 0 ? "neg" : "pos"}">${m.R || m.g ? (m.saved < 0 ? "−" : "+") + brl(Math.abs(m.saved)).replace("R$", "").trim() : ""}</em></div>`).join("")
+    : '<p class="empty">Sem dados neste ano.</p>';
+
+  // -------- composição média --------
+  const base = M.hist.length ? M.hist : [M.cur];
+  const avg = f => sum(base, f) / base.length;
+  const comp = [["Contas fixas", avg(s => s.fix), "#7048e8"], ["Parcelas", avg(s => s.parc), "#f08c00"], ["Variáveis", avg(s => s.var), "#1971c2"]];
+  const cT = sum(comp, c => c[1]) || 1, avgR = avg(s => s.R) || M.cur.R;
+  $("comp").innerHTML = `<div class="stack">${comp.map(c => `<i style="width:${c[1] / cT * 100}%;background:${c[2]}"></i>`).join("")}</div>` +
+    comp.map(c => `<div class="crow2"><span class="dot" style="background:${c[2]}"></span><span>${c[0]}</span><b>${brl(c[1])}/mês</b><small>${avgR ? Math.round(c[1] / avgR * 100) + "% da receita" : Math.round(c[1] / cT * 100) + "%"}</small></div>`).join("") +
+    `<p class="hint">Média ${M.hist.length ? "dos últimos " + M.hist.length + (M.hist.length > 1 ? " meses" : " mês") : "do mês atual"}.</p>`;
+
+  // -------- categorias do ano --------
+  const cats = {}; let nM = 0;
+  for (const m of months) if (m.ym <= now && m.s.G > 0) { nM++; for (const [c, v] of Object.entries(m.s.cats)) cats[c] = (cats[c] || 0) + v; }
+  const cr = Object.entries(cats).sort((a, b) => b[1] - a[1]), cmx = cr[0]?.[1] || 1, cTot = sum(cr, c => c[1]) || 1;
+  $("ycats").innerHTML = cr.length ? cr.map(([c, v]) => `<div class="cat"><b>${esc(c)}</b><div class="bar"><i style="width:${v / cmx * 100}%;background:${color(c)}"></i></div><em>${brl(v)}<small>${Math.round(v / cTot * 100)}% · ${brl(v / nM)}/mês</small></em></div>`).join("")
+    : '<p class="empty">Sem gastos registrados neste ano.</p>';
+
+  // -------- compromissos futuros --------
+  const fut = Array.from({ length: 6 }, (_, i) => { const ym = addM(now, i + 1), s = stats(ym, ap); return { ym, s, c: s.fix + s.parc }; });
+  const fmx = Math.max(1, ...fut.map(f => Math.max(f.c, f.s.R)));
+  let lastParc = "";
+  for (let i = 1; i <= 36; i++) { const ym = addM(now, i); if (ap.some(p => p.ym === ym && p.kind === "parc")) lastParc = ym; }
+  $("future").innerHTML = fut.map(f => `<div class="crow"><span class="cm">${ymLabel(f.ym)}</span><div class="cb"><i class="fx" style="width:${f.s.fix / fmx * 100}%"></i><i class="pc" style="width:${f.s.parc / fmx * 100}%"></i></div><em>${brl(f.c)}</em></div>`).join("") +
+    `<p class="hint legend"><span class="sw fx"></span>Fixas <span class="sw pc"></span>Parcelas${lastParc ? " · suas parcelas atuais terminam em " + ymLabel(lastParc) : " · nenhuma parcela em aberto"}</p>`;
+
+  // -------- sugestões --------
+  $("tips").innerHTML = tips(ap, M).map(t => `<div class="tip ${t[0]}"><b>${esc(t[1])}</b><p>${esc(t[2])}</p></div>`).join("");
+}
+
+function tips(ap, M) {
+  const out = [], cur = M.cur, now = M.now, base = M.hist.length ? M.hist : [cur];
+  const R = cur.R || M.avg(s => s.R);
+  if (!S.items.length) return [["info", "Comece registrando", "Lance seus gastos e receitas, ou importe a fatura do cartão, para ver sugestões aqui."]];
+  if (!R) out.push(["info", "Cadastre suas receitas", "Sem receitas cadastradas não dá para calcular quanto sobra nem a previsão do que você vai guardar."]);
+
+  // quanto vai guardar
+  if (R) {
+    const sobra = R - M.curProj, pct = sobra / R * 100, meta = R * 0.2;
+    if (sobra < 0) out.push(["bad", "Previsão de fechar o mês no vermelho", "No ritmo atual você gasta " + brl(-sobra) + " a mais do que recebe este mês. Segure os gastos variáveis até o fim do mês."]);
+    else if (pct < 20) out.push(["warn", "Você deve guardar " + Math.round(pct) + "% da receita", "Uma meta comum é guardar 20% (" + brl(meta) + " por mês). Faltam " + brl(meta - sobra) + " por mês para chegar lá."]);
+    else out.push(["good", "Previsão de guardar " + Math.round(pct) + "% da receita", "Você está acima da meta de 20%. Que tal separar " + brl(sobra) + " logo no início do mês?"]);
+  }
+
+  // categoria que mais pesa
+  // só gastos do dia a dia (variáveis): é onde dá para economizar
+  const vc = s => { const o = {}; for (const p of s.ps) if (p.kind === "var") o[p.it.cat] = (o[p.it.cat] || 0) + p.v; return o; };
+  const cats = {};
+  for (const s of base) for (const [c, v] of Object.entries(vc(s))) cats[c] = (cats[c] || 0) + v / base.length;
+  const top = Object.entries(cats).sort((a, b) => b[1] - a[1]), tot = sum(top, c => c[1]) || 1;
+  if (top[0]) {
+    const [c, v] = top[0], cut = v * 0.15;
+    out.push(["info", c + " é onde você mais gasta no dia a dia", brl(v) + " por mês em média (" + Math.round(v / tot * 100) + "% dos gastos variáveis). Reduzir 15% economizaria " + brl(cut) + " por mês, " + brl(cut * 12) + " por ano." +
+      (top[1] ? " Depois vem " + top[1][0] + ", com " + brl(top[1][1]) + " por mês." : "")]);
+  }
+  // categorias acima da média neste mês
+  if (M.hist.length) for (const [c, v] of Object.entries(vc(cur))) {
+    const a = sum(M.hist, s => vc(s)[c] || 0) / M.hist.length;
+    if (a > 0 && v > a * 1.25 && v - a > 50) out.push(["warn", c + " acima da média", "Este mês já são " + brl(v) + ", " + brl(v - a) + " a mais que a sua média de " + brl(a) + "."]);
+  }
+  // contas fixas
+  const fixed = S.items.filter(x => x.rec && (!x.to || x.to >= now) && !cardOf(x.pay)?.ben);
+  const fixT = sum(fixed, x => x.amount);
+  if (fixed.length) {
+    const subs = fixed.filter(x => /Lazer|Outros|Educação/.test(x.cat));
+    out.push([R && fixT / R > 0.5 ? "warn" : "info", "Contas fixas: " + brl(fixT) + " por mês", fixed.length + " contas" + (R ? ", " + Math.round(fixT / R * 100) + "% da receita" : "") + ". " +
+      (subs.length ? "Reveja assinaturas e serviços (" + subs.map(x => x.desc || x.cat).slice(0, 4).join(", ") + "): cancelar o que usa pouco é economia todo mês." : "Renegociar internet, celular e seguros costuma baixar a conta.")]);
+  }
+  // parcelas
+  const next = stats(addM(now, 1), ap);
+  if (next.parc > 0 && R) {
+    const p = next.parc / R * 100;
+    let free = "";
+    for (let i = 2; i <= 36; i++) { const ym = addM(now, i); if (!ap.some(q => q.ym === ym && q.kind === "parc")) { free = ym; break; } }
+    out.push([p > 15 ? "warn" : "info", "Parcelas: " + Math.round(p) + "% da receita do próximo mês", (p > 15 ? "Evite novas compras parceladas por enquanto. " : "") + (free ? "A partir de " + ymLabel(free) + " as parcelas atuais acabam e sobram mais " + brl(next.parc) + " por mês." : "")]);
+  }
+  // cartões
+  if (R && next.card / R > 0.4) out.push(["warn", "Fatura alta no próximo mês", "As faturas de " + ymLabel(addM(now, 1)) + " já somam " + brl(next.card) + ", " + Math.round(next.card / R * 100) + "% da receita."]);
+  // pequenas compras frequentes
+  const small = base.map(s => s.ps.filter(p => p.kind === "var" && p.v < 60 && /Alimentação|Lazer|Compras/.test(p.it.cat)));
+  const nSmall = sum(small, a => a.length) / base.length, vSmall = sum(small, a => sum(a, p => p.v)) / base.length;
+  if (nSmall >= 10) out.push(["info", "Muitas compras pequenas", "Em média " + Math.round(nSmall) + " compras de até R$ 60 por mês em alimentação, lazer e compras, somando " + brl(vSmall) + ". Delivery e lanches são onde mais dá para cortar sem sentir."]);
+  return out;
 }
 
 /* ===================== diálogos ===================== */
@@ -178,20 +342,21 @@ function payOptions(sel) {
   $("f-pay").value = (cardOf(sel) || CASH.some(c => c[0] === sel)) ? sel : "pix";
 }
 function updInv() {
-  const c = cardOf($("f-pay").value);
-  $("instWrap").style.display = c ? "" : "none";
+  const c = cardOf($("f-pay").value), rec = $("f-rec").checked;
   $("instWrap").style.display = c && !c.ben ? "" : "none";
+  $("f-n").parentElement.style.display = rec ? "none" : "";
   if (!c || c.ben) return;
-  const d = $("f-date").value || todayStr(), n = +$("f-n").value || 1;
-  const ym = editing?.inv && editing.pay === c.id ? editing.inv : dueYM(c, d);
-  $("f-inv").textContent = ymLabel(ym) + " (vence " + ddmm(dueDate(c, ym)) + ")" + (n > 1 ? " até " + ymLabel(addM(ym, n - 1)) : "");
+  const d = $("f-date").value || todayStr(), n = rec ? 1 : +$("f-n").value || 1;
+  const ym = !rec && editing?.inv && editing.pay === c.id ? editing.inv : dueYM(c, d);
+  $("f-inv").textContent = (rec ? "A partir de " : "") + ymLabel(ym) + " (vence " + ddmm(dueDate(c, ym)) + ")" + (n > 1 ? " até " + ymLabel(addM(ym, n - 1)) : "");
 }
 function openForm(it) {
   editing = it || null; cat = it?.cat || cat; chips();
-  $("dtitle").textContent = it ? "Editar gasto" : "Novo gasto";
+  $("dtitle").textContent = it ? (it.rec ? "Editar conta fixa" : "Editar gasto") : "Novo gasto";
   $("f-amt").value = it ? String(it.amount).replace(".", ",") : "";
   $("f-desc").value = it?.desc || "";
-  $("f-date").value = it?.date || todayStr();
+  $("f-date").value = it?.date || (cur === NOW() ? todayStr() : cur + "-01");
+  $("f-rec").checked = !!it?.rec;
   payOptions(it?.pay || S.lastPay);
   $("f-n").innerHTML = Array.from({ length: 24 }, (_, i) => `<option value="${i + 1}">${i ? (i + 1) + "x" : "À vista"}</option>`).join("");
   $("f-n").value = String(it?.n || 1);
@@ -200,37 +365,80 @@ function openForm(it) {
 }
 $("add").onclick = () => openForm();
 $("chips").onclick = e => { const b = e.target.closest("button"); if (b) { cat = b.dataset.c; chips(); } };
-["f-pay", "f-date", "f-n"].forEach(i => $(i).addEventListener("change", updInv));
+["f-pay", "f-date", "f-n", "f-rec"].forEach(i => $(i).addEventListener("change", updInv));
 $("list").onclick = e => { const b = e.target.closest(".it"); if (b) openForm(S.items.find(x => x.id === b.dataset.id)); };
 $("f-amt").oninput = () => $("f-amt").setCustomValidity("");
 $("form").onsubmit = e => {
   e.preventDefault();
   const amount = parseAmt($("f-amt").value);
   if (!(amount > 0)) { $("f-amt").setCustomValidity("Informe um valor"); $("f-amt").reportValidity(); return; }
-  const pay = $("f-pay").value, c = cardOf(pay)?.ben ? null : cardOf(pay);
-  const it = { id: editing?.id || uid(), amount, cat, desc: $("f-desc").value.trim(), date: $("f-date").value || todayStr(), pay, n: c ? +$("f-n").value || 1 : 1, ts: editing?.ts || Date.now() };
-  if (editing?.inv && editing.pay === pay) it.inv = editing.inv;
+  const pay = $("f-pay").value, c = cardOf(pay)?.ben ? null : cardOf(pay), rec = $("f-rec").checked;
+  const it = { id: editing?.id || uid(), amount, cat, desc: $("f-desc").value.trim(), date: $("f-date").value || todayStr(), pay, n: c && !rec ? +$("f-n").value || 1 : 1, ts: editing?.ts || Date.now() };
+  if (rec) { it.rec = true; if (editing?.to) it.to = editing.to; }
+  else if (editing?.inv && editing.pay === pay) it.inv = editing.inv;
   const i = S.items.findIndex(x => x.id === it.id);
   i < 0 ? S.items.push(it) : (S.items[i] = it);
   S.lastPay = pay;
   $("dlg").close();
   save();
-  toast(editing ? "Gasto atualizado" : "Gasto de " + brl(amount) + " salvo");
+  toast(editing ? "Gasto atualizado" : (rec ? "Conta fixa de " : "Gasto de ") + brl(amount) + " salvo");
 };
+/* Excluir algo que se repete: se começou antes do mês visto, encerra a partir dele (mantém o histórico) */
+function removeRec(list, x, label) {
+  const before = JSON.parse(JSON.stringify(S[list]));
+  if (x.rec && x.date.slice(0, 7) < cur) { x.to = addM(cur, -1); toast(label + " encerrada a partir de " + ymLabel(cur), true); }
+  else { S[list] = S[list].filter(y => y.id !== x.id); toast(label + " excluída", true); }
+  undoFn = () => { S[list] = before; };
+  save();
+}
 $("fdel").onclick = () => {
   if (!editing) return;
-  lastDel = editing; S.items = S.items.filter(x => x.id !== editing.id);
-  $("dlg").close(); save(); toast("Gasto excluído", true);
+  $("dlg").close();
+  removeRec("items", S.items.find(x => x.id === editing.id), editing.rec ? "Conta fixa" : "Despesa");
 };
-$("undo").onclick = () => { if (lastDel) { S.items.push(lastDel); lastDel = null; save(); } $("toast").style.display = "none"; };
+$("undo").onclick = () => { if (undoFn) { undoFn(); undoFn = null; save(); } $("toast").style.display = "none"; };
 
-/* ---------- mês ---------- */
+/* ---------- receitas ---------- */
+let editInc = null;
+function openInc(r) {
+  editInc = r || null;
+  $("rtitle").textContent = r ? "Editar receita" : "Nova receita";
+  $("r-amt").value = r ? String(r.amount).replace(".", ",") : "";
+  $("r-desc").value = r?.desc || "";
+  $("r-date").value = r?.date || (cur === NOW() ? todayStr() : cur + "-05");
+  $("r-rec").checked = r ? !!r.rec : true;
+  $("rdel").hidden = !r; open("rdlg");
+  if (!r) setTimeout(() => $("r-amt").focus(), 60);
+}
+$("addInc").onclick = () => openInc();
+$("incs").onclick = e => { const b = e.target.closest("[data-inc]"); if (b) openInc(S.incomes.find(r => r.id === b.dataset.inc)); };
+$("r-amt").oninput = () => $("r-amt").setCustomValidity("");
+$("rform").onsubmit = e => {
+  e.preventDefault();
+  const amount = parseAmt($("r-amt").value);
+  if (!(amount > 0)) { $("r-amt").setCustomValidity("Informe um valor"); $("r-amt").reportValidity(); return; }
+  const r = { id: editInc?.id || uid(), amount, desc: $("r-desc").value.trim(), date: $("r-date").value || todayStr(), rec: $("r-rec").checked };
+  if (r.rec && editInc?.to) r.to = editInc.to;
+  const i = S.incomes.findIndex(x => x.id === r.id);
+  i < 0 ? S.incomes.push(r) : (S.incomes[i] = r);
+  $("rdlg").close(); save();
+  toast(editInc ? "Receita atualizada" : "Receita de " + brl(amount) + " salva");
+};
+$("rdel").onclick = () => { if (!editInc) return; $("rdlg").close(); removeRec("incomes", S.incomes.find(x => x.id === editInc.id), "Receita"); };
+
+/* ---------- navegação ---------- */
 $("prev").onclick = () => { cur = addM(cur, -1); render(); };
 $("next").onclick = () => { cur = addM(cur, 1); render(); };
-
-/* ---------- orçamento ---------- */
-$("budgetBtn").onclick = () => { $("b-amt").value = S.budget ? String(S.budget).replace(".", ",") : ""; open("bdlg"); };
-$("bform").onsubmit = e => { e.preventDefault(); const v = parseAmt($("b-amt").value); S.budget = v > 0 ? v : 0; $("bdlg").close(); save(); };
+$("yprev").onclick = () => { py--; render(); };
+$("ynext").onclick = () => { py++; render(); };
+function setView(v) {
+  view = v;
+  $("vMes").hidden = v !== "mes"; $("vPainel").hidden = v !== "painel";
+  $("tabMes").setAttribute("aria-selected", v === "mes"); $("tabPainel").setAttribute("aria-selected", v === "painel");
+  render(); scrollTo(0, 0);
+}
+$("tabMes").onclick = () => setView("mes");
+$("tabPainel").onclick = () => setView("painel");
 
 /* ---------- cartões ---------- */
 let editCard = null;
@@ -306,7 +514,7 @@ $("restoreFile").onchange = async e => {
     if (j.app !== "meus-gastos" || !d || !Array.isArray(d.items) || !Array.isArray(d.cards)) throw 0;
     $("mdlg").close();
     if (!await ask("Restaurar backup?", "Isso substitui todos os dados atuais por " + d.items.length + " lançamentos e " + d.cards.length + " cartões do backup.", "Restaurar")) return;
-    S = Object.assign({ cards: [], items: [], budget: 0, paid: {}, lastPay: "pix" }, d); save(); toast("Backup restaurado");
+    S = Object.assign({ cards: [], items: [], incomes: [], paid: {}, lastPay: "pix" }, d); save(); toast("Backup restaurado");
   } catch (err) { toast("Esse arquivo não é um backup válido"); }
 };
 

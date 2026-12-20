@@ -27,15 +27,22 @@ O iPhone só instala um app web que esteja num endereço `https://`. O jeito mai
 
 ## 3. Primeiros passos no app
 
-1. **Menu › Adicionar cartão**: informe nome, limite, dia do fechamento e dia do vencimento.
-2. **Orçamento**: quanto você quer gastar por mês, somando tudo.
-3. **+ Novo gasto**: escolha o cartão e as parcelas. O app mostra em qual fatura cada compra cai.
+1. **Menu › Adicionar cartão**: informe nome, limite, dia do fechamento e dia do vencimento. Para o VA/VR, marque "Cartão benefício".
+2. **+ Receita**: cadastre o salário e outras receitas. Marque "Receita fixa" para as que se repetem todo mês. Receitas avulsas, como um freela, valem só para aquele mês.
+3. **+ Novo gasto**: escolha a forma de pagamento e as parcelas. Para aluguel, internet, assinaturas etc., marque **"Conta fixa"** e o app repete o gasto todo mês.
+4. Para parar uma receita ou conta fixa, abra-a no mês em que ela deve acabar e toque em **Excluir**. Os meses anteriores continuam no histórico.
 
-O que o app mostra:
-- **Ainda pode gastar este mês**: orçamento menos o que vence no mês, com uma sugestão de valor por dia.
-- **Fatura fechada**: valor, data de vencimento e quantos dias faltam. Toque em "Marcar como paga" depois de pagar.
-- **Fatura aberta**: quanto já acumulou, quando fecha e quando vence.
-- **Limite disponível** de cada cartão, já descontando as parcelas futuras.
+**Aba Mês**
+- **Sobra prevista**: receitas menos gastos. No mês atual, o app projeta os gastos até o fim do mês no ritmo em que você está gastando.
+- **Resumo**: receitas, gasto total, contas fixas, parcelas, gastos variáveis, quanto foi nos cartões e quanto foi no Pix, débito ou dinheiro.
+- **Cartões**: fatura fechada e aberta, vencimento e limite disponível.
+
+**Aba Painel**
+- **Previsão do que vai guardar no ano**: meses já fechados mais a previsão dos próximos, usando as receitas fixas, as contas fixas, as parcelas e a sua média de gastos.
+- Receitas × gastos mês a mês, média mensal de gastos e para onde vai o dinheiro (fixas, parcelas e variáveis).
+- Onde você mais gasta, as parcelas e contas fixas dos próximos 6 meses e sugestões de onde economizar.
+
+Compras no cartão de crédito contam no mês em que a fatura vence, que é quando o dinheiro sai da conta.
 
 ## 4. Importar a fatura do banco
 

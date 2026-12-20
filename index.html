@@ -22,23 +22,63 @@
     <h1>Meus gastos</h1>
     <button id="menuBtn" class="ghost" aria-label="Menu">Menu</button>
   </header>
-  <div class="mon"><button id="prev" aria-label="Mês anterior">‹</button><span id="mlabel"></span><button id="next" aria-label="Próximo mês">›</button></div>
+  <nav class="tabs" role="tablist">
+    <button id="tabMes" role="tab" aria-selected="true">Mês</button>
+    <button id="tabPainel" role="tab" aria-selected="false">Painel</button>
+  </nav>
 
-  <section class="hero">
-    <small id="hlabel">Ainda pode gastar</small>
-    <div class="big" id="hbig">R$ 0,00</div>
-    <div class="meter"><i id="meter"></i></div>
-    <div class="row"><span id="hsub"></span><button id="budgetBtn">Orçamento</button></div>
-  </section>
+  <!-- ============ MÊS ============ -->
+  <div id="vMes">
+    <div class="mon"><button id="prev" aria-label="Mês anterior">‹</button><span id="mlabel"></span><button id="next" aria-label="Próximo mês">›</button></div>
 
-  <h2>Cartões</h2>
-  <div id="cards"></div>
+    <section class="hero">
+      <small id="hlabel">Sobra prevista</small>
+      <div class="big" id="hbig">R$ 0,00</div>
+      <div class="meter"><i id="meter"></i></div>
+      <div class="row"><span id="hsub"></span></div>
+    </section>
 
-  <h2>Por categoria</h2>
-  <div id="cats"></div>
+    <div class="sum" id="sum"></div>
 
-  <h2 id="ltitle">Lançamentos do mês</h2>
-  <div id="list"></div>
+    <div class="h2row"><h2>Receitas</h2><button class="mini" id="addInc">+ Receita</button></div>
+    <div id="incs"></div>
+
+    <h2>Cartões</h2>
+    <div id="cards"></div>
+
+    <h2>Por categoria</h2>
+    <div id="cats"></div>
+
+    <h2 id="ltitle">Lançamentos do mês</h2>
+    <div id="list"></div>
+  </div>
+
+  <!-- ============ PAINEL ============ -->
+  <div id="vPainel" hidden>
+    <div class="mon"><button id="yprev" aria-label="Ano anterior">‹</button><span id="ylabel"></span><button id="ynext" aria-label="Próximo ano">›</button></div>
+    <section class="hero">
+      <small id="phlabel">Previsão para guardar no ano</small>
+      <div class="big" id="phbig">R$ 0,00</div>
+      <div class="row"><span id="phsub"></span></div>
+    </section>
+    <div class="kpis" id="kpis"></div>
+
+    <h2>Receitas × gastos por mês</h2>
+    <p class="hint legend"><span class="sw r"></span>Receitas <span class="sw g"></span>Gastos <span class="sw f"></span>Previsão</p>
+    <div id="chart"></div>
+
+    <h2>Para onde vai o dinheiro</h2>
+    <div id="comp"></div>
+
+    <h2>Onde você mais gasta</h2>
+    <div id="ycats"></div>
+
+    <h2>Parcelas e fixas já comprometidas</h2>
+    <div id="future"></div>
+
+    <h2>Sugestões para economizar</h2>
+    <div id="tips"></div>
+  </div>
   <p class="note">Seus dados ficam só neste aparelho. Faça um backup de vez em quando pelo Menu.</p>
 </main>
 <button class="fab" id="add">+ Novo gasto</button>
@@ -58,6 +98,7 @@
       <div><label for="f-date">Data da compra</label><input id="f-date" type="date"></div>
       <div><label for="f-pay">Pagamento</label><select id="f-pay"></select></div>
     </div>
+    <label class="check"><input type="checkbox" id="f-rec"> Conta fixa: repete todo mês</label>
     <div id="instWrap" class="two">
       <div><label for="f-n">Parcelas</label><select id="f-n"></select></div>
       <div><label>Cai na fatura</label><p id="f-inv" class="hint"></p></div>
@@ -70,13 +111,22 @@
   </form>
 </dialog>
 
-<!-- Orçamento -->
-<dialog id="bdlg">
-  <form id="bform">
-    <h3>Orçamento mensal</h3>
-    <label for="b-amt">Quanto quer gastar por mês, somando tudo (R$)</label>
-    <input id="b-amt" inputmode="decimal" autocomplete="off" placeholder="Ex.: 3000">
-    <div class="acts"><button type="button" class="sec" data-close>Cancelar</button><button type="submit" class="pri">Salvar</button></div>
+<!-- Receita -->
+<dialog id="rdlg">
+  <form id="rform">
+    <h3 id="rtitle">Nova receita</h3>
+    <label for="r-amt">Valor (R$)</label>
+    <input id="r-amt" inputmode="decimal" autocomplete="off" placeholder="0,00">
+    <label for="r-desc">Descrição</label>
+    <input id="r-desc" autocomplete="off" placeholder="Ex.: salário, freela, aluguel recebido">
+    <label for="r-date">Data</label>
+    <input id="r-date" type="date">
+    <label class="check"><input type="checkbox" id="r-rec" checked> Receita fixa: repete todo mês</label>
+    <div class="acts">
+      <button type="button" class="sec del" id="rdel" hidden>Excluir</button>
+      <button type="button" class="sec" data-close>Cancelar</button>
+      <button type="submit" class="pri">Salvar</button>
+    </div>
   </form>
 </dialog>
 
