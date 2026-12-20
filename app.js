@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "18";
+const VERSION = "19";
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
   const n = +(sessionStorage.getItem("mg-reload") || 0);
@@ -368,7 +368,7 @@ function renderList(ap) {
   if (filter.startsWith("f:") && !q) {
     const c = cardOf(filter.slice(2)), tot = sum(es.filter(e => e.t === "g"), e => e.v), due = addM(cur, 1);
     head = `<div class="fhead"><div><small>Fatura ${esc(c?.name || "")} de ${mLong(cur).toLowerCase()}</small><b>${brl(tot)}</b><small>vence ${c ? ddmm(dueDate(c, due)) : ""} · conta no saldo de ${mLong(cur).toLowerCase()}</small></div>` +
-      (es.some(e => e.t === "g" && !e.p.it.rec) ? `<p class="soft">A fatura está no mês errado? Mova todas as compras dela:</p><div class="acts"><button class="btn sm" data-mv="-1">← Para ${ymLabel(addM(cur, -1))}</button><button class="btn sm" data-mv="1">Para ${ymLabel(addM(cur, 1))} →</button></div>` : "") + `</div>`;
+      (es.some(e => e.t === "g" && !e.p.it.rec) ? `<p class="soft">Está na fatura errada? Escolha a fatura certa pelo vencimento e mova todas as compras dela:</p><div class="acts"><label class="fld" style="flex:1;margin:0"><select id="mvSel">${[-3, -2, -1, 1, 2, 3].map(k => { const r = addM(cur, k); return `<option value="${k}"${k === 1 ? " selected" : ""}>Fatura de ${ymLabel(r)} (vence ${c ? ddmm(dueDate(c, addM(r, 1))) : ""})</option>`; }).join("")}</select></label><button class="btn sm pri" data-mvgo>Mover</button></div>` : "") + `</div>`;
   }
   $("list").innerHTML = head + (groups.length ? groups.map(g => {
     const out = sum(g.es.filter(e => e.t === "g" && !e.p.ben), e => e.v);
@@ -386,7 +386,7 @@ function moveInv(k) {
   undoFn = () => { S.items = before; cur = from; };
   save(); toast(ids.size + " compra" + (ids.size > 1 ? "s" : "") + " movida" + (ids.size > 1 ? "s" : "") + " para a fatura de " + ymLabel(cur), true);
 }
-$("list").addEventListener("click", e => { const b = e.target.closest("[data-mv]"); if (b) moveInv(+b.dataset.mv); });
+$("list").addEventListener("click", e => { if (e.target.closest("[data-mvgo]")) moveInv(+$("mvSel").value); });
 
 /* ===================== PLANEJAR ===================== */
 function renderPlan(ap, M) {
@@ -1088,7 +1088,7 @@ function preview() {
   }
   imp.ok = ok;
   const add = ok.filter(r => r.date), tot = add.filter(r => !cardOf(r.pay)?.ben).reduce((s, r) => s + (r.each || r.amount), 0);
-  box.textContent = (imp.length ? (add.length + " lançamentos nesta fatura: " + brl(tot) +
+  box.textContent = (imp.det && $("i-fat").value ? "✓ " + imp.det + "\n" : "") + (imp.length ? (add.length + " lançamentos nesta fatura: " + brl(tot) +
     (nParc ? " · " + nParc + " compras parceladas: as próximas parcelas já entram nas faturas seguintes" : "") +
     (nFix ? " · " + nFix + " parcelas importadas antes serão corrigidas" : "") +
     (nBen ? " · " + nBen + " do benefício (não contam)" : "") + (skipPay ? " · " + skipPay + " pagamentos/estornos ignorados" : "") + (dup ? " · " + dup + " já existiam" : "") +
@@ -1122,11 +1122,27 @@ $("i-file").onchange = async e => {
   }
   if (!mode) { const v = imp.filter(r => r.date && r.amount && !r.unk), n = v.filter(r => r.amount < 0).length; mode = n >= 2 && v.length - n >= 2 && Math.min(n, v.length - n) / v.length > .2 ? "conta" : impMode; }
   setImpMode(mode);
-  fillInvSelect(/\.txt$/i.test(f.name)); preview();
+  fillInvSelect(/\.txt$/i.test(f.name)); guessInv(f.name); preview();
   if (!imp.length) $("iprev").textContent = "Não encontrei lançamentos nesse arquivo." + (/\.pdf$/i.test(f.name) ? " Se o PDF for uma imagem escaneada, use o CSV ou OFX do banco." : "");
 };
-$("i-card").onchange = () => { fillInvSelect(false); preview(); };
-$("i-fat").onchange = () => { if (imp.length) preview(); };
+/* descobre a fatura do arquivo: pela data de vencimento no nome (Nubank_2027-01-08.csv) ou pela compra mais recente */
+function guessInv(name) {
+  imp.det = null;
+  const c = cardOf($("i-card").value), sel = $("i-fat");
+  if (!c || c.ben || impMode !== "card" || /\.txt$/i.test(name || "")) return;
+  const has = ym => [...sel.options].some(o => o.value === ym);
+  let ym = null, how = "";
+  const m = (name || "").match(/(20\d\d)-(\d\d)-(\d\d)/);
+  if (m && Math.abs(+m[3] - c.due) <= 3 && has(m[1] + "-" + m[2])) { ym = m[1] + "-" + m[2]; how = "pela data de vencimento no nome do arquivo"; }
+  if (!ym) {
+    const ds = imp.filter(r => r.date && isFinite(r.amount) && r.amount && !splitParc(r.desc || "")).map(r => r.date).sort();
+    const last = ds[ds.length - 1];
+    if (last && has(dueYM(c, last))) { ym = dueYM(c, last); how = "pela data da compra mais recente (" + ddmm(last) + ")"; }
+  }
+  if (ym) { sel.value = ym; imp.det = "Reconheci a fatura de " + invLbl(ym) + " (vence " + ddmm(dueDate(c, ym)) + "), " + how + ". Se o vencimento não for o da sua fatura, troque no campo acima."; }
+}
+$("i-card").onchange = () => { fillInvSelect(false); guessInv($("i-file").files[0]?.name); preview(); };
+$("i-fat").onchange = () => { imp.det = null; if (imp.length) preview(); };
 $("iform").onsubmit = e => {
   e.preventDefault();
   const card = $("i-card").value, inv = $("i-fat").value, c = cardOf(card);
