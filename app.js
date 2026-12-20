@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "15";
+const VERSION = "16";
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
   const n = +(sessionStorage.getItem("mg-reload") || 0);
@@ -119,7 +119,7 @@ function parts(it) {
 }
 const allParts = () => S.items.flatMap(parts);
 /* em que mês o gasto conta: no mês em que a fatura é paga (padrão) ou no mês da compra */
-const mOf = p => S.basis === "compra" ? p.sm : p.ym;
+const mOf = p => p.card && !p.ben ? addM(p.ym, -1) : p.ym;   // cartão: conta no mês da fatura (a que vence em jan é a de dez)
 /* a fatura leva o nome do mês das compras: a que vence em janeiro é a "fatura de dezembro" */
 const invRef = ym => addM(ym, -1), invLbl = ym => ymLabel(invRef(ym));
 const invTotal = (c, ym, ap) => ap.filter(p => p.card === c && p.ym === ym).reduce((s, p) => s + p.v, 0);
@@ -299,7 +299,7 @@ function backupAlert() {
 /* ---------- lançamentos do mês (gastos + receitas) ---------- */
 function entries(ap) {
   const fat = filter.startsWith("f:") ? filter.slice(2) : null;     // vendo uma fatura: compras pelo mês da fatura
-  const ps = ap.filter(p => fat ? p.card?.id === fat && p.ym === cur : mOf(p) === cur).map(p => ({ t: "g", p, date: p.date, v: p.v, ts: p.it.ts || 0 }));
+  const ps = ap.filter(p => mOf(p) === cur && (!fat || p.card?.id === fat)).map(p => ({ t: "g", p, date: p.date, v: p.v, ts: p.it.ts || 0 }));
   const rs = incOf(cur).map(r => ({ t: "r", r, date: r.rec ? cur + "-" + pad(Math.min(+r.date.slice(8, 10), dim(cur))) : r.date, v: r.amount, ts: 0 }));
   return ps.concat(rs).sort((a, b) => b.date.localeCompare(a.date) || b.ts - a.ts);
 }
@@ -340,7 +340,7 @@ function parcPanel() {
     <div class="panel">${L.map(l => {
       const x = l.x, ip = mOf(l.now) === cur ? l.now.i : l.now.i - 1, pct = Math.round(ip / x.n * 100);
       return `<button class="row prow" data-id="${esc(x.id)}">${catIco(x.cat)}<span class="mid"><b>${esc(x.desc || x.cat)}</b>
-        <small><span class="tg">${mOf(l.now) === cur ? l.now.i : "próx. " + l.now.i}/${x.n}</span> ${esc(l.c?.name || "")} · ${x.n}x de ${brl(l.now.v)} · até ${ymLabel(l.last.ym)}</small>
+        <small><span class="tg">${mOf(l.now) === cur ? l.now.i : "próx. " + l.now.i}/${x.n}</span> ${esc(l.c?.name || "")} · ${x.n}x de ${brl(l.now.v)} · até a fatura de ${invLbl(l.last.ym)}</small>
         <span class="pbar"><i style="width:${pct}%"></i></span></span><span class="pv"><strong>${brl(l.left)}</strong><small>faltam ${l.nLeft}</small></span></button>`;
     }).join("")}</div>`;
 }
@@ -348,7 +348,7 @@ function renderList(ap) {
   const s = stats(cur, ap), q = norm($("q").value.trim());
   $("lsum").innerHTML = `<div><small>Entrou</small><b class="pos">${brl(s.R)}</b></div><div><small>Saiu</small><b>${brl(s.G)}</b></div><div><small>Saldo</small><b class="${s.R - s.G < 0 ? "neg" : ""}">${brl(s.R - s.G)}</b></div>`;
   const F = [["all", "Tudo"], ["out", "Gastos"], ["inc", "Receitas"], ["fix", "Contas fixas"], ["parc", "Parcelas" + ((k => k ? " (" + k + ")" : "")(openParc(cur).length))], ...S.cards.map(c => ["c:" + c.id, c.name]), ["cash", "Pix, débito e dinheiro"]];
-  if (filter.startsWith("f:") && cardOf(filter.slice(2))) F.unshift([filter, "Fatura " + cardOf(filter.slice(2)).name + " · " + invLbl(cur)]);
+  if (filter.startsWith("f:") && cardOf(filter.slice(2))) F.unshift([filter, "Fatura " + cardOf(filter.slice(2)).name + " · " + ymLabel(cur)]);
   if (!F.some(f => f[0] === filter)) filter = "all";
   $("filters").innerHTML = F.map(([k, l]) => `<button aria-pressed="${filter === k}" data-f="${esc(k)}">${esc(l)}</button>`).join("");
   { const fb = $("filters"), on = fb.querySelector("[aria-pressed=true]"); if (on) fb.scrollLeft = Math.max(0, on.offsetLeft - fb.offsetLeft - 16); }
@@ -507,8 +507,8 @@ function updHint() {
   const rec = $("rec").checked, n = rec ? 1 : nInst, d = $("date").value || todayStr();
   const ym = !rec && editing?.inv && editing.pay === c.id ? editing.inv : dueYM(c, d), v = cents() / 100;
   $("invHint").textContent = (rec ? "Todo mês na fatura, a partir da de " : "Entra na fatura de ") + invLbl(ym) + " (vence " + ddmm(dueDate(c, ym)) + ")" +
-    (n > 1 ? ". " + n + "x de " + brl(v / n) + ", até " + ymLabel(addM(ym, n - 1)) + "." : ".") +
-    (rec ? "" : S.basis === "compra" ? " Conta nos gastos de " + mLong(d.slice(0, 7)).toLowerCase() + ", mês da compra." : " Conta nos gastos de " + mLong(ym).toLowerCase() + ", quando você paga a fatura.");
+    (n > 1 ? ". " + n + "x de " + brl(v / n) + ": 1ª na fatura de " + invLbl(ym) + ", 2ª na de " + invLbl(addM(ym, 1)) + (n > 2 ? ", última na de " + invLbl(addM(ym, n - 1)) : "") + "." : ".") +
+    (rec ? "" : " Conta no saldo de " + mLong(invRef(ym)).toLowerCase() + ".");
 }
 $("segG").onclick = () => { mode = "g"; openSheet("g"); };
 $("segR").onclick = () => { mode = "r"; const v = cents(); openSheet("r"); if (v) setAmt(v / 100); };
@@ -650,11 +650,11 @@ function openCardSheet(c) {
 }
 $("kbody").onclick = e => {
   const y = e.target.closest("[data-kym]");
-  if (y) { $("kdlg").close(); filter = "f:" + kcard.id; cur = y.dataset.kym; return setView("list"); }
+  if (y) { $("kdlg").close(); filter = "f:" + kcard.id; cur = invRef(y.dataset.kym); return setView("list"); }
   const b = e.target.closest("[data-kpay]"); if (b) markPaid(kcard.id, b.dataset.kpay);
 };
 $("kedit").onclick = () => { $("kdlg").close(); openCard(kcard); };
-$("klist").onclick = () => { $("kdlg").close(); filter = kcard.ben ? "c:" + kcard.id : "f:" + kcard.id; if (!kcard.ben) cur = openYM(kcard); setView("list"); };
+$("klist").onclick = () => { $("kdlg").close(); filter = kcard.ben ? "c:" + kcard.id : "f:" + kcard.id; if (!kcard.ben) cur = invRef(openYM(kcard)); setView("list"); };
 
 /* ---------- cadastro de cartão ---------- */
 let editCard = null;
@@ -698,7 +698,6 @@ $("cdel").onclick = async () => {
 /* ---------- ajustes ---------- */
 function openSettings() {
   const now = NOW();
-  $("basis").checked = S.basis === "compra"; basisTxt();
   $("setCards").innerHTML = S.cards.map(c => `<button class="row" data-editcard="${esc(c.id)}"><span class="mid"><b>${esc(c.name)}</b><small>${c.ben ? "Vale alimentação/refeição" : "Fecha dia " + c.close + " · vence dia " + c.due + (c.limit ? " · limite " + brl(c.limit) : "")}</small></span>${ico("i-chev")}</button>`).join("") +
     `<button class="row add" data-editcard="">${ico("i-plus")}<span>Adicionar cartão</span></button>`;
   const incs = S.incomes.filter(r => r.rec && (!r.to || r.to >= now)), fx = S.items.filter(x => x.rec && (!x.to || x.to >= now));
@@ -794,7 +793,7 @@ function tips(ap, M) {
     out.push([p > 15 ? "warn" : "info", "Parcelas: " + Math.round(p) + "% da receita do próximo mês", (p > 15 ? "Evite novas compras parceladas por enquanto. " : "") + (free ? "A partir de " + ymLabel(free) + " as parcelas atuais acabam e sobram mais " + brl(next.parc) + " por mês." : "")]);
   }
   // cartões
-  if (R && next.card / R > 0.4) out.push(["warn", "Fatura alta no próximo mês", "As faturas que vencem em " + ymLabel(addM(now, 1)) + " já somam " + brl(next.card) + ", " + Math.round(next.card / R * 100) + "% da receita."]);
+  if (R && next.card / R > 0.4) out.push(["warn", "Fatura alta no próximo mês", "As faturas de " + ymLabel(addM(now, 1)) + " já somam " + brl(next.card) + ", " + Math.round(next.card / R * 100) + "% da receita."]);
   // pequenas compras frequentes
   const small = base.map(s => s.ps.filter(p => p.kind === "var" && p.v < 60 && /Alimentação|Lazer|Compras/.test(p.it.cat)));
   const nSmall = sum(small, a => a.length) / base.length, vSmall = sum(small, a => sum(a, p => p.v)) / base.length;
@@ -1078,19 +1077,6 @@ function preview() {
   $("ibtn").disabled = !ok.length; renderLog();
 }
 const nk = t => norm(t).replace(/[^a-z0-9]/g, "");
-/* exemplo concreto com o primeiro cartão: compras de hoje vão para qual mês */
-function basisTxt() {
-  const c = S.cards.find(x => !x.ben), on = $("basis").checked, now = NOW();
-  const due = c ? dueYM(c, todayStr()) : addM(now, 1);
-  const f = "fatura de " + mLong(invRef(due)).toLowerCase() + (c ? " do " + c.name : "");
-  $("basisSub").textContent = on
-    ? "Ligado: uma compra de hoje entra na " + f + " e já conta nos gastos de " + mLong(now).toLowerCase() + ", o mês da compra."
-    : "Desligado (padrão): uma compra de hoje entra na " + f + " e conta nos gastos de " + mLong(due).toLowerCase() + ", quando você paga (vence " + ddmm(dueDate(c || { due: 10 }, due)) + ").";
-}
-$("basis").onchange = e => {
-  S.basis = e.target.checked ? "compra" : "fatura"; save(); basisTxt();
-  toast(e.target.checked ? "Gastos do cartão agora contam no mês da compra (nada foi apagado)" : "Gastos do cartão contam no mês em que você paga a fatura", false);
-};
 $("mImport").onclick = () => {
   $("setdlg").close(); imp = []; $("i-file").value = ""; $("iprev").textContent = ""; $("idet").hidden = true; $("ibtn").disabled = true; setImpMode("card");
   $("i-card").innerHTML = S.cards.filter(c => !c.ben).map(c => `<option value="${esc(c.id)}">Cartão ${esc(c.name)}</option>`).join("") + CASH.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
