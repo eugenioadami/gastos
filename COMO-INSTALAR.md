@@ -27,20 +27,26 @@ O iPhone só instala um app web que esteja num endereço `https://`. O jeito mai
 
 ## 3. Primeiros passos no app
 
-1. **Menu › Adicionar cartão**: informe nome, limite, dia do fechamento e dia do vencimento. Para o VA/VR, marque "Cartão benefício".
-2. **+ Receita**: cadastre o salário e outras receitas. Marque "Receita fixa" para as que se repetem todo mês. Receitas avulsas, como um freela, valem só para aquele mês.
-3. **+ Novo gasto**: escolha a forma de pagamento e as parcelas. Para aluguel, internet, assinaturas etc., marque **"Conta fixa"** e o app repete o gasto todo mês.
-4. Para parar uma receita ou conta fixa, abra-a no mês em que ela deve acabar e toque em **Excluir**. Os meses anteriores continuam no histórico.
+Na primeira vez, a tela Início mostra **"Vamos configurar"** com 3 passos: quanto você recebe, seus cartões e o primeiro gasto.
 
-**Aba Mês**
-- **Sobra prevista**: receitas menos gastos. No mês atual, o app projeta os gastos até o fim do mês no ritmo em que você está gastando.
-- **Resumo**: receitas, gasto total, contas fixas, parcelas, gastos variáveis, quanto foi nos cartões e quanto foi no Pix, débito ou dinheiro.
-- **Cartões**: fatura fechada e aberta, vencimento e limite disponível.
+- **Botão + (no meio da barra de baixo)**: lança um gasto ou uma receita. Digite só os números do valor (6 5 0 0 0 0 vira R$ 6.500,00), toque na categoria, escolha como pagou e pronto. No cartão de crédito, escolha as parcelas e o app mostra em qual fatura entra.
+- **Conta fixa / Recebo todo mês**: ligue para aluguel, internet, assinaturas e salário. O app repete todo mês.
+- Para parar uma receita ou conta fixa, abra-a no mês em que ela deve acabar e toque em **Excluir**. Os meses anteriores continuam no histórico.
+- **Ajustes (ícone no canto superior direito)**: cartões, receitas e contas fixas, importar fatura, Apple Pay e backup.
+- **Olho no topo**: esconde os valores quando alguém está olhando a tela.
 
-**Aba Painel**
+**Início**
+- **Livre para gastar**: o que você recebe menos o que já gastou ou comprometeu no mês, e quanto dá para gastar por dia até o fim do mês.
+- Entrou × saiu, contas fixas, parcelas e gastos do dia a dia.
+- **Cartões**: toque num cartão para ver as faturas, o limite e marcar a fatura como paga. Quando uma fatura está para vencer, aparece um aviso no topo.
+- Para onde foi o dinheiro e os últimos lançamentos.
+
+**Lançamentos**
+- Tudo do mês, agrupado por dia, com busca e filtros (gastos, receitas, contas fixas, parcelas, cada cartão). Toque num lançamento para editar.
+
+**Planejar**
 - **Previsão do que vai guardar no ano**: meses já fechados mais a previsão dos próximos, usando as receitas fixas, as contas fixas, as parcelas e a sua média de gastos.
-- Receitas × gastos mês a mês, média mensal de gastos e para onde vai o dinheiro (fixas, parcelas e variáveis).
-- Onde você mais gasta, as parcelas e contas fixas dos próximos 6 meses e sugestões de onde economizar.
+- Gráfico mês a mês (toque num mês para ver os valores), para onde vai o dinheiro, sugestões de onde economizar, onde você mais gasta e o que já está comprometido nos próximos meses.
 
 **Aba Investir**
 - Cadastre cada investimento com o tipo (% do CDI, prefixado, IPCA+, poupança ou renda variável), o saldo atual e o aporte mensal.
@@ -59,22 +65,22 @@ Compras no cartão de crédito contam no mês em que a fatura vence, que é quan
 ## 4. Importar a fatura do banco
 
 1. No app do banco, exporte a fatura em **CSV ou OFX**. No Nubank, por exemplo: Fatura › Exportar fatura.
-2. No Gastos: **Menu › Importar**, escolha o arquivo, o cartão e **em qual fatura** os lançamentos devem entrar.
+2. No app: **Ajustes › Importar fatura**, escolha o arquivo, o cartão e **em qual fatura** os lançamentos devem entrar.
 3. Pagamentos e estornos são ignorados. Lançamentos que já existem não são duplicados.
 
 ## 5. Registrar compras do Apple Pay automaticamente
 
-No app, em **Menu › Como registrar compras do Apple Pay**, tem o passo a passo da automação do app Atalhos. Cada compra fica salva num arquivo `gastos-applepay.txt`, que você importa no app de vez em quando.
+No app, em **Ajustes › Registrar compras do Apple Pay**, tem o passo a passo da automação do app Atalhos. Cada compra fica salva num arquivo `gastos-applepay.txt`, que você importa no app de vez em quando.
 
 ## Cartão alimentação/refeição (VA/VR)
 
-Em **Menu › Adicionar cartão**, marque **"Cartão benefício (VA/VR)"**. As compras feitas com ele aparecem só como informação ("Usado em dezembro") e **não entram** no total do mês, no orçamento nem nas categorias.
+Em **Ajustes › Adicionar cartão**, ligue **"Vale alimentação/refeição"**. As compras feitas com ele aparecem só como informação ("Usado em dezembro") e **não entram** no total do mês, no orçamento nem nas categorias.
 
 Se não quiser nem registrar essas compras, é só não marcar o cartão VA/VR na automação do Atalhos.
 
 ## 6. Backup (importante)
 
-Como os dados ficam só no iPhone, **apagar o ícone da tela de início apaga os dados**. Faça backup de vez em quando em **Menu › Fazer backup** e salve o arquivo no app Arquivos ou no iCloud Drive. Para recuperar, use **Menu › Restaurar backup**.
+Como os dados ficam só no iPhone, **apagar o ícone da tela de início apaga os dados**. Faça backup de vez em quando em **Ajustes › Fazer backup** e salve o arquivo no app Arquivos ou no iCloud Drive. Para recuperar, use **Ajustes › Restaurar backup**.
 
 ## Atualizar o app no futuro
 

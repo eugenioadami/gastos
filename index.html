@@ -10,266 +10,290 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Gastos">
-<meta name="theme-color" content="#ffd84a">
+<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
-<meta name="app-version" content="5">
-<link rel="stylesheet" href="style.css?v=5">
-<script src="rescue.js?v=5"></script>
+<meta name="app-version" content="6">
+<link rel="stylesheet" href="style.css?v=6">
+<script src="rescue.js?v=6"></script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7c2 0 3.7.7 5.1 1.6M22 12s-3.6 7-10 7c-2 0-3.7-.7-5.1-1.6M3 3l18 18"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  <symbol id="i-plan" viewBox="0 0 24 24"><path d="M4 20V11M10 20V5M16 20v-7M2 20h20"/></symbol>
+  <symbol id="i-inv" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+  <symbol id="i-in" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="c-Alimentação" viewBox="0 0 24 24"><path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-2.5 0-4 2.5-4 6s1.5 4 4 4"/></symbol>
+  <symbol id="c-Mercado" viewBox="0 0 24 24"><path d="M3 4h2.5l2.2 11h10.6L21 7H6.3"/><circle cx="9" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/></symbol>
+  <symbol id="c-Transporte" viewBox="0 0 24 24"><path d="M4 16V12l2-5h12l2 5v4zM4 12h16M6 16v3M18 16v3"/><circle cx="8" cy="14" r=".6"/><circle cx="16" cy="14" r=".6"/></symbol>
+  <symbol id="c-Moradia" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7M5 9.5V20h14V9.5M10 20v-6h4v6"/></symbol>
+  <symbol id="c-Contas" viewBox="0 0 24 24"><path d="M13 2L5 13h6l-1 9 8-11h-6z"/></symbol>
+  <symbol id="c-Saúde" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.1a4.3 4.3 0 0 1 7.5 2.7C19.5 15.4 12 20 12 20z"/></symbol>
+  <symbol id="c-Lazer" viewBox="0 0 24 24"><path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4zM14 7v10"/></symbol>
+  <symbol id="c-Compras" viewBox="0 0 24 24"><path d="M5 8h14l-1.2 12H6.2zM9 8V6.5a3 3 0 0 1 6 0V8"/></symbol>
+  <symbol id="c-Educação" viewBox="0 0 24 24"><path d="M2 9l10-5 10 5-10 5zM6 11v5c3.5 2.5 8.5 2.5 12 0v-5M22 9v6"/></symbol>
+  <symbol id="c-Outros" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="nav" id="nav">
+    <button class="icon" id="prev" aria-label="Anterior"><svg><use href="#i-back"/></svg></button>
+    <h1 id="title">Dezembro</h1>
+    <button class="icon" id="next" aria-label="Próximo"><svg><use href="#i-chev"/></svg></button>
+  </div>
+  <div class="tools">
+    <button class="icon" id="privBtn" aria-label="Ocultar valores" aria-pressed="false"><svg><use href="#i-eye"/></svg></button>
+    <button class="icon" id="setBtn" aria-label="Ajustes"><svg><use href="#i-gear"/></svg></button>
+  </div>
+</header>
+
 <main>
-  <header>
-    <h1>Meus gastos</h1>
-    <button id="privBtn" class="ghost" aria-pressed="false" aria-label="Esconder valores">Ocultar valores</button>
-  </header>
+  <!-- ================= INÍCIO ================= -->
+  <section id="vHome" class="view">
+    <div id="alerts"></div>
+    <section class="hero" id="hero"></section>
+    <div class="split" id="split"></div>
 
-  <!-- ============ MÊS ============ -->
-  <div id="vMes">
-    <div id="bk"></div>
-    <div id="onb"></div>
-    <div class="mon"><button id="prev" aria-label="Mês anterior">‹</button><span id="mlabel"></span><button id="next" aria-label="Próximo mês">›</button></div>
+    <div class="sec"><h2>Cartões</h2><button class="link" id="cardsAdd">Adicionar</button></div>
+    <div class="rail" id="cards"></div>
 
-    <section class="hero">
-      <small id="hlabel">Sobra prevista</small>
-      <div class="big" id="hbig">R$ 0,00</div>
-      <div class="meter"><i id="meter"></i></div>
-      <div class="row"><span id="hsub"></span></div>
-    </section>
+    <div class="sec"><h2>Para onde foi o dinheiro</h2></div>
+    <div class="panel" id="cats"></div>
 
-    <div class="sum" id="sum"></div>
+    <div class="sec"><h2>Últimos lançamentos</h2><button class="link" id="seeAll">Ver todos</button></div>
+    <div class="panel" id="recent"></div>
+  </section>
 
-    <div class="h2row"><h2>Receitas</h2><button class="mini" id="addInc">+ Receita</button></div>
-    <div id="incs"></div>
-
-    <h2>Cartões</h2>
-    <div id="cards"></div>
-
-    <h2>Por categoria</h2>
-    <div id="cats"></div>
-
-    <h2 id="ltitle">Lançamentos do mês</h2>
+  <!-- ================= LANÇAMENTOS ================= -->
+  <section id="vList" class="view" hidden>
+    <div class="trio" id="lsum"></div>
+    <label class="search"><svg><use href="#i-search"/></svg><input id="q" type="search" placeholder="Buscar lançamento" autocomplete="off"></label>
+    <div class="chips-x" id="filters"></div>
     <div id="list"></div>
-  </div>
+  </section>
 
-  <!-- ============ PAINEL ============ -->
-  <div id="vPainel" hidden>
-    <div class="mon"><button id="yprev" aria-label="Ano anterior">‹</button><span id="ylabel"></span><button id="ynext" aria-label="Próximo ano">›</button></div>
-    <section class="hero">
-      <small id="phlabel">Previsão para guardar no ano</small>
-      <div class="big" id="phbig">R$ 0,00</div>
-      <div class="row"><span id="phsub"></span></div>
-    </section>
-    <div class="kpis" id="kpis"></div>
-
-    <h2>Receitas × gastos por mês</h2>
-    <p class="hint legend"><span class="sw r"></span>Receitas <span class="sw g"></span>Gastos <span class="sw f"></span>Previsão</p>
-    <div id="chart"></div>
-
-    <h2>Para onde vai o dinheiro</h2>
-    <div id="comp"></div>
-
-    <h2>Onde você mais gasta</h2>
-    <div id="ycats"></div>
-
-    <h2>Parcelas e fixas já comprometidas</h2>
-    <div id="future"></div>
-
-    <h2>Sugestões para economizar</h2>
+  <!-- ================= PLANEJAR ================= -->
+  <section id="vPlan" class="view" hidden>
+    <section class="hero" id="pHero"></section>
+    <div class="trio two" id="pKpis"></div>
+    <div class="sec"><h2>Receitas e gastos mês a mês</h2></div>
+    <div class="panel">
+      <p class="legend"><span class="sw in"></span>Receitas <span class="sw out"></span>Gastos <span class="sw fc"></span>Previsão</p>
+      <div id="chart"></div>
+    </div>
+    <div class="sec"><h2>Para onde vai o dinheiro</h2></div>
+    <div class="panel" id="comp"></div>
+    <div class="sec"><h2>Sugestões para economizar</h2></div>
     <div id="tips"></div>
-  </div>
-  <!-- ============ INVESTIMENTOS ============ -->
-  <div id="vInv" hidden>
-    <section class="hero dark">
-      <small>Patrimônio investido</small>
-      <div class="big" id="ibig">R$ 0,00</div>
-      <div class="row"><span id="isub"></span></div>
-    </section>
-    <div class="kpis" id="ikpis"></div>
-    <div class="h2row"><h2>Seus investimentos</h2><button class="mini" id="addInv">+ Investimento</button></div>
-    <div id="invs"></div>
-    <h2>Patrimônio nos próximos 12 meses</h2>
-    <p class="hint legend"><span class="sw g"></span>Saldo + aportes <span class="sw r"></span>Rendimento acumulado</p>
-    <div id="ichart"></div>
-    <h2>E se você investir o que sobra?</h2>
+    <div class="sec"><h2>Onde você mais gasta no ano</h2></div>
+    <div class="panel" id="ycats"></div>
+    <div class="sec"><h2>Já comprometido nos próximos meses</h2></div>
+    <div class="panel" id="future"></div>
+  </section>
+
+  <!-- ================= INVESTIR ================= -->
+  <section id="vInv" class="view" hidden>
+    <section class="hero" id="iHero"></section>
+    <div class="trio two" id="ikpis"></div>
+    <div class="sec"><h2>Seus investimentos</h2><button class="link" id="addInv">Adicionar</button></div>
+    <div class="panel" id="invs"></div>
+    <div class="sec"><h2>Patrimônio nos próximos 12 meses</h2></div>
+    <div class="panel">
+      <p class="legend"><span class="sw out"></span>Saldo e aportes <span class="sw in"></span>Rendimento</p>
+      <div id="ichart"></div>
+    </div>
+    <div class="sec"><h2>E se você investir o que sobra?</h2></div>
     <div id="isim"></div>
-    <h2>Taxas de referência</h2>
-    <div class="two">
-      <div><label for="t-cdi">CDI (% ao ano)</label><input id="t-cdi" inputmode="decimal"></div>
-      <div><label for="t-ipca">IPCA projetado (% ao ano)</label><input id="t-ipca" inputmode="decimal"></div>
+    <div class="sec"><h2>Taxas de referência</h2></div>
+    <div class="panel pad">
+      <div class="two">
+        <label class="fld"><span>CDI (% ao ano)</span><input id="t-cdi" inputmode="decimal"></label>
+        <label class="fld"><span>IPCA projetado (% ao ano)</span><input id="t-ipca" inputmode="decimal"></label>
+      </div>
+      <p class="hint">Atualize quando o Copom mudar a Selic. Poupança: 0,5% ao mês com Selic acima de 8,5%. Projeções com as taxas informadas; não são recomendação de investimento.</p>
     </div>
-    <p class="hint">Atualize quando o Copom mudar a Selic. Poupança: 0,5% ao mês enquanto a Selic estiver acima de 8,5% (TR desconsiderada). As projeções usam as taxas que você informou e não são recomendação de investimento.</p>
-  </div>
-
-  <p class="note">Seus dados ficam só neste aparelho. Faça um backup de vez em quando pelo Menu.</p>
+  </section>
 </main>
-<button class="fab" id="add">+ Novo gasto</button>
-<nav class="tabbar" role="tablist" aria-label="Seções">
-  <button id="tabMes" role="tab" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Mês</button>
-  <button id="tabPainel" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Painel</button>
-  <button id="tabInv" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>Investir</button>
-  <button id="menuBtn" aria-label="Mais opções"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>Mais</button>
-</nav>
-<div class="toast" id="toast"><span id="tmsg"></span><button id="undo">Desfazer</button></div>
 
-<!-- Novo gasto -->
-<dialog id="dlg">
-  <form id="form">
-    <h3 id="dtitle">Novo gasto</h3>
-    <label for="f-amt">Valor total (R$)</label>
-    <input id="f-amt" inputmode="decimal" autocomplete="off" placeholder="0,00">
-    <label>Categoria</label>
-    <div class="chips" id="chips"></div>
-    <label for="f-desc">Descrição</label>
-    <input id="f-desc" autocomplete="off" list="descs" placeholder="Ex.: mercado, Uber, farmácia">
+<nav class="tabbar" aria-label="Seções">
+  <button class="tab" data-v="home" aria-current="page"><svg><use href="#i-home"/></svg>Início</button>
+  <button class="tab" data-v="list"><svg><use href="#i-list"/></svg>Lançamentos</button>
+  <button class="fab" id="add" aria-label="Novo lançamento"><svg><use href="#i-plus"/></svg></button>
+  <button class="tab" data-v="plan"><svg><use href="#i-plan"/></svg>Planejar</button>
+  <button class="tab" data-v="inv"><svg><use href="#i-inv"/></svg>Investir</button>
+</nav>
+<div class="toast" id="toast" role="status"><span id="tmsg"></span><button id="undo">Desfazer</button></div>
+
+<!-- ================= LANÇAR (gasto ou receita) ================= -->
+<dialog id="sheet" class="sheet">
+  <form id="sform">
+    <div class="grab"></div>
+    <div class="seg" role="tablist">
+      <button type="button" id="segG" role="tab" aria-selected="true">Gasto</button>
+      <button type="button" id="segR" role="tab" aria-selected="false">Receita</button>
+    </div>
+    <label class="amount"><span>R$</span><input id="amt" inputmode="numeric" autocomplete="off" value="0,00" aria-label="Valor"></label>
+
+    <div id="gOnly">
+      <div class="cgrid" id="catGrid"></div>
+    </div>
+    <label class="fld"><span id="descLbl">Descrição</span><input id="desc" list="descs" autocomplete="off" placeholder="Ex.: mercado, Uber, farmácia"></label>
     <datalist id="descs"></datalist>
-    <div class="two">
-      <div><label for="f-date">Data da compra</label><input id="f-date" type="date"></div>
-      <div><label for="f-pay">Pagamento</label><select id="f-pay"></select></div>
+
+    <div id="payWrap">
+      <p class="flbl">Pagamento</p>
+      <div class="chips-x" id="payChips"></div>
     </div>
-    <label class="check"><input type="checkbox" id="f-rec"> Conta fixa: repete todo mês</label>
-    <div id="instWrap" class="two">
-      <div><label for="f-n">Parcelas</label><select id="f-n"></select></div>
-      <div><label>Cai na fatura</label><p id="f-inv" class="hint"></p></div>
+
+    <p class="flbl">Data</p>
+    <div class="chips-x" id="dateChips">
+      <button type="button" data-d="0">Hoje</button><button type="button" data-d="-1">Ontem</button><button type="button" data-d="x">Outra data</button>
+      <input type="date" id="date" class="dpick">
     </div>
-    <div class="acts">
-      <button type="button" class="sec del" id="fdel" hidden>Excluir</button>
-      <button type="button" class="sec" data-close>Cancelar</button>
-      <button type="submit" class="pri">Salvar</button>
+
+    <div id="instWrap">
+      <p class="flbl" id="nLbl">Parcelas</p>
+      <div class="chips-x" id="nChips"></div>
+      <p class="hint" id="invHint"></p>
+    </div>
+
+    <label class="switch"><input type="checkbox" id="rec"><span></span><b id="recLbl">Repete todo mês (conta fixa)</b></label>
+
+    <div class="sheet-acts">
+      <button type="button" class="btn ghost danger" id="del" hidden>Excluir</button>
+      <button type="submit" class="btn pri" id="save">Salvar</button>
     </div>
   </form>
 </dialog>
 
-<!-- Receita -->
-<dialog id="rdlg">
-  <form id="rform">
-    <h3 id="rtitle">Nova receita</h3>
-    <label for="r-amt">Valor (R$)</label>
-    <input id="r-amt" inputmode="decimal" autocomplete="off" placeholder="0,00">
-    <label for="r-desc">Descrição</label>
-    <input id="r-desc" autocomplete="off" placeholder="Ex.: salário, freela, aluguel recebido">
-    <label for="r-date">Data</label>
-    <input id="r-date" type="date">
-    <label class="check"><input type="checkbox" id="r-rec" checked> Receita fixa: repete todo mês</label>
-    <div class="acts">
-      <button type="button" class="sec del" id="rdel" hidden>Excluir</button>
-      <button type="button" class="sec" data-close>Cancelar</button>
-      <button type="submit" class="pri">Salvar</button>
+<!-- ================= AJUSTES ================= -->
+<dialog id="setdlg" class="sheet">
+  <div class="grab"></div>
+  <h3>Ajustes</h3>
+  <p class="glbl">Cartões</p>
+  <div class="group" id="setCards"></div>
+  <p class="glbl">Receitas e contas fixas</p>
+  <div class="group" id="setRec"></div>
+  <p class="glbl">Dados</p>
+  <div class="group">
+    <button class="row" id="mImport"><span>Importar fatura ou arquivo do Atalho</span><svg><use href="#i-chev"/></svg></button>
+    <button class="row" id="mHelp"><span>Registrar compras do Apple Pay</span><svg><use href="#i-chev"/></svg></button>
+    <button class="row" id="mExport"><span>Fazer backup</span><small id="bkInfo"></small><svg><use href="#i-chev"/></svg></button>
+    <button class="row" id="mRestore"><span>Restaurar backup</span><svg><use href="#i-chev"/></svg></button>
+  </div>
+  <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+  <p class="hint center">Seus dados ficam só neste iPhone · versão 6</p>
+  <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Fechar</button></div>
+</dialog>
+
+<!-- Detalhe do cartão -->
+<dialog id="kdlg" class="sheet">
+  <div class="grab"></div>
+  <div id="kbody"></div>
+  <div class="sheet-acts"><button type="button" class="btn ghost" id="kedit">Editar cartão</button><button type="button" class="btn pri" id="klist">Ver compras</button></div>
+</dialog>
+
+<!-- Cartão -->
+<dialog id="cdlg" class="sheet">
+  <form id="cform">
+    <div class="grab"></div>
+    <h3 id="ctitle">Novo cartão</h3>
+    <label class="fld"><span>Nome</span><input id="c-name" autocomplete="off" placeholder="Ex.: Nubank, Itaú Visa"></label>
+    <label class="switch"><input type="checkbox" id="c-ben"><span></span><b>Vale alimentação/refeição (não conta como gasto)</b></label>
+    <div id="cFields">
+      <label class="fld"><span>Limite (R$)</span><input id="c-lim" inputmode="decimal" autocomplete="off" placeholder="Ex.: 5000"></label>
+      <div class="two">
+        <label class="fld"><span>Dia do fechamento</span><input id="c-close" inputmode="numeric" placeholder="Ex.: 3"></label>
+        <label class="fld"><span>Dia do vencimento</span><input id="c-due" inputmode="numeric" placeholder="Ex.: 10"></label>
+      </div>
+      <p class="hint">Compras a partir do dia do fechamento entram na fatura seguinte.</p>
+    </div>
+    <div class="sheet-acts">
+      <button type="button" class="btn ghost danger" id="cdel" hidden>Excluir</button>
+      <button type="button" class="btn ghost" data-close>Cancelar</button>
+      <button type="submit" class="btn pri">Salvar</button>
     </div>
   </form>
 </dialog>
 
 <!-- Investimento -->
-<dialog id="vdlg">
+<dialog id="vdlg" class="sheet">
   <form id="vform">
+    <div class="grab"></div>
     <h3 id="vtitle">Novo investimento</h3>
-    <label for="v-name">Nome</label>
-    <input id="v-name" autocomplete="off" placeholder="Ex.: CDB Banco X, Tesouro Selic, Reserva">
-    <label for="v-type">Tipo de rendimento</label>
-    <select id="v-type">
-      <option value="cdi">Pós-fixado (% do CDI): CDB, LCI, LCA, Tesouro Selic</option>
-      <option value="pre">Prefixado (% ao ano)</option>
-      <option value="ipca">IPCA + taxa: Tesouro IPCA+, CDB IPCA</option>
-      <option value="poup">Poupança</option>
-      <option value="var">Renda variável: ações, FIIs, cripto</option>
-    </select>
-    <div id="vRateWrap"><label for="v-rate" id="vRateLbl">Rentabilidade (% do CDI)</label>
-    <input id="v-rate" inputmode="decimal" placeholder="Ex.: 100"></div>
+    <label class="fld"><span>Nome</span><input id="v-name" autocomplete="off" placeholder="Ex.: CDB Banco X, Tesouro Selic"></label>
+    <label class="fld"><span>Tipo de rendimento</span>
+      <select id="v-type">
+        <option value="cdi">Pós-fixado (% do CDI): CDB, LCI, LCA, Tesouro Selic</option>
+        <option value="pre">Prefixado (% ao ano)</option>
+        <option value="ipca">IPCA + taxa: Tesouro IPCA+, CDB IPCA</option>
+        <option value="poup">Poupança</option>
+        <option value="var">Renda variável: ações, FIIs, cripto</option>
+      </select></label>
+    <label class="fld" id="vRateWrap"><span id="vRateLbl">Rentabilidade (% do CDI)</span><input id="v-rate" inputmode="decimal" placeholder="Ex.: 100"></label>
     <div class="two">
-      <div><label for="v-bal">Saldo atual (R$)</label><input id="v-bal" inputmode="decimal" placeholder="0,00"></div>
-      <div><label for="v-mon">Aporte por mês (R$)</label><input id="v-mon" inputmode="decimal" placeholder="0,00"></div>
+      <label class="fld"><span>Saldo atual (R$)</span><input id="v-bal" inputmode="decimal" placeholder="0,00"></label>
+      <label class="fld"><span>Aporte por mês (R$)</span><input id="v-mon" inputmode="decimal" placeholder="0,00"></label>
     </div>
     <div id="vTaxWrap">
-      <label class="check"><input type="checkbox" id="v-free"> Isento de IR (LCI, LCA, CRI, CRA, debêntures incentivadas)</label>
-      <label for="v-since">Aplicado desde</label>
-      <input id="v-since" type="date">
+      <label class="switch"><input type="checkbox" id="v-free"><span></span><b>Isento de IR (LCI, LCA, CRI, CRA)</b></label>
+      <label class="fld"><span>Aplicado desde</span><input id="v-since" type="date"></label>
       <p class="hint">Usado para estimar o IR, que cai de 22,5% a 15% conforme o tempo aplicado.</p>
     </div>
-    <div class="acts">
-      <button type="button" class="sec del" id="vdel" hidden>Excluir</button>
-      <button type="button" class="sec" data-close>Cancelar</button>
-      <button type="submit" class="pri">Salvar</button>
+    <div class="sheet-acts">
+      <button type="button" class="btn ghost danger" id="vdel" hidden>Excluir</button>
+      <button type="button" class="btn ghost" data-close>Cancelar</button>
+      <button type="submit" class="btn pri">Salvar</button>
     </div>
   </form>
-</dialog>
-
-<!-- Cartão -->
-<dialog id="cdlg">
-  <form id="cform">
-    <h3 id="ctitle">Novo cartão</h3>
-    <label for="c-name">Nome</label>
-    <input id="c-name" autocomplete="off" placeholder="Ex.: Nubank, Itaú Visa">
-    <label class="check"><input type="checkbox" id="c-ben"> Cartão benefício (VA/VR): não conta como gasto</label>
-    <div id="cFields">
-    <label for="c-lim">Limite (R$)</label>
-    <input id="c-lim" inputmode="decimal" autocomplete="off" placeholder="Ex.: 5000">
-    <div class="two">
-      <div><label for="c-close">Dia do fechamento</label><input id="c-close" inputmode="numeric" placeholder="Ex.: 3"></div>
-      <div><label for="c-due">Dia do vencimento</label><input id="c-due" inputmode="numeric" placeholder="Ex.: 10"></div>
-    </div>
-    <p class="hint">Compras feitas a partir do dia do fechamento entram na fatura seguinte.</p>
-    </div>
-    <div class="acts">
-      <button type="button" class="sec del" id="cdel" hidden>Excluir</button>
-      <button type="button" class="sec" data-close>Cancelar</button>
-      <button type="submit" class="pri">Salvar</button>
-    </div>
-  </form>
-</dialog>
-
-<!-- Menu -->
-<dialog id="mdlg">
-  <h3>Menu</h3>
-  <div class="menu">
-    <button id="mCard">Adicionar cartão</button>
-    <button id="mInc">Adicionar receita</button>
-    <button id="mImport">Importar fatura ou arquivo do Atalho</button>
-    <button id="mExport">Fazer backup (exportar)</button>
-    <button id="mRestore">Restaurar backup</button>
-    <button id="mHelp">Como registrar compras do Apple Pay</button>
-  </div>
-  <input type="file" id="restoreFile" accept=".json,application/json" hidden>
-  <p class="hint ver">Meus gastos · versão 5</p>
-  <div class="acts"><button type="button" class="sec" data-close>Fechar</button></div>
 </dialog>
 
 <!-- Importar -->
-<dialog id="idlg">
+<dialog id="idlg" class="sheet">
   <form id="iform">
+    <div class="grab"></div>
     <h3>Importar lançamentos</h3>
-    <p class="hint">Aceita a fatura exportada do banco em CSV ou OFX, e o arquivo criado pelo Atalho do Apple Pay.</p>
-    <label for="i-file">Arquivo</label>
-    <input id="i-file" type="file" accept=".csv,.ofx,.txt,text/csv,text/plain">
-    <label for="i-card">Cartão</label>
-    <select id="i-card"></select>
-    <label for="i-inv">Em qual fatura lançar</label>
-    <select id="i-inv"></select>
-    <div id="iprev" class="hint"></div>
-    <div class="acts"><button type="button" class="sec" data-close>Cancelar</button><button type="submit" class="pri" id="ibtn" disabled>Importar</button></div>
+    <p class="hint">Fatura exportada do banco (CSV ou OFX) ou o arquivo criado pelo Atalho do Apple Pay.</p>
+    <label class="fld"><span>Arquivo</span><input id="i-file" type="file" accept=".csv,.ofx,.txt,text/csv,text/plain"></label>
+    <label class="fld"><span>Cartão</span><select id="i-card"></select></label>
+    <label class="fld"><span>Em qual fatura lançar</span><select id="i-inv"></select></label>
+    <p id="iprev" class="hint strong"></p>
+    <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Cancelar</button><button type="submit" class="btn pri" id="ibtn" disabled>Importar</button></div>
   </form>
 </dialog>
 
 <!-- Ajuda Apple Pay -->
-<dialog id="hdlg">
+<dialog id="hdlg" class="sheet">
+  <div class="grab"></div>
   <h3>Compras do Apple Pay</h3>
   <ol class="steps">
-    <li>Abra o app <b>Atalhos</b> › aba <b>Automação</b> › <b>+</b> › <b>Transação</b>.</li>
-    <li>Escolha seus cartões. <b>Não marque o cartão alimentação/refeição</b> se não quiser nem registrar esses gastos. Marque <b>Executar Imediatamente</b> e toque em <b>Seguinte</b> › <b>Novo atalho em branco</b>.</li>
-    <li>Adicione a ação <b>Anexar ao Arquivo de Texto</b>. No texto, coloque: <b>Data Atual</b>; <b>Valor</b>; <b>Estabelecimento</b> ; <b>Cartão ou Passe</b> (separados por ponto e vírgula). Toque em <b>Data Atual</b> e escolha o formato <b>Curto</b>, sem hora.</li>
-    <li>Arquivo: <b>gastos-applepay.txt</b>, na pasta Atalhos do iCloud ou "No meu iPhone".</li>
-    <li>De vez em quando, use <b>Menu › Importar</b> e escolha esse arquivo, com a opção "Pela data da compra". Lançamentos repetidos são ignorados, e cada compra vai para o cartão certo pelo nome. Compras de um cartão cadastrado como benefício ficam registradas, mas não contam nos gastos.</li>
+    <li>Abra o app <b>Atalhos</b> › <b>Automação</b> › <b>+</b> › <b>Transação</b>.</li>
+    <li>Escolha seus cartões (deixe de fora o vale alimentação/refeição se não quiser registrá-lo) e marque <b>Executar Imediatamente</b>.</li>
+    <li>Adicione a ação <b>Anexar ao Arquivo de Texto</b> com: <b>Data Atual</b>; <b>Valor</b>; <b>Estabelecimento</b>; <b>Cartão ou Passe</b>, separados por ponto e vírgula. Em Data Atual, escolha o formato <b>Curto</b>, sem hora.</li>
+    <li>Arquivo: <b>gastos-applepay.txt</b>.</li>
+    <li>De vez em quando: <b>Ajustes › Importar</b>, escolha o arquivo e a opção “Pela data da compra”. Repetidos são ignorados.</li>
   </ol>
-  <div class="acts"><button type="button" class="sec" data-close>Entendi</button></div>
+  <div class="sheet-acts"><button type="button" class="btn pri" data-close>Entendi</button></div>
 </dialog>
 
 <!-- Confirmação -->
-<dialog id="qdlg">
+<dialog id="qdlg" class="sheet">
+  <div class="grab"></div>
   <h3 id="qtitle"></h3>
-  <p id="qmsg"></p>
-  <div class="acts"><button type="button" class="sec" id="qno">Cancelar</button><button type="button" class="pri" id="qyes">Confirmar</button></div>
+  <p id="qmsg" class="hint big"></p>
+  <div class="sheet-acts"><button type="button" class="btn ghost" id="qno">Cancelar</button><button type="button" class="btn pri" id="qyes">Confirmar</button></div>
 </dialog>
 
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
