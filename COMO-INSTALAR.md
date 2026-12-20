@@ -42,6 +42,18 @@ O iPhone só instala um app web que esteja num endereço `https://`. O jeito mai
 - Receitas × gastos mês a mês, média mensal de gastos e para onde vai o dinheiro (fixas, parcelas e variáveis).
 - Onde você mais gasta, as parcelas e contas fixas dos próximos 6 meses e sugestões de onde economizar.
 
+**Aba Investir**
+- Cadastre cada investimento com o tipo (% do CDI, prefixado, IPCA+, poupança ou renda variável), o saldo atual e o aporte mensal.
+- O app mostra quanto o seu patrimônio rende hoje por mês, o rendimento previsto em 12 meses (bruto e com o IR estimado) e a evolução mês a mês.
+- Em "E se você investir o que sobra?", a sobra prevista do mês é simulada a 100% do CDI em 12 meses e em 5 anos.
+- Atualize o **CDI** e o **IPCA** em "Taxas de referência" quando o Copom mudar a Selic, e o saldo dos investimentos de vez em quando.
+- As projeções usam as taxas que você informou e **não são recomendação de investimento**.
+
+**Outras facilidades**
+- **Ocultar valores**: esconde todos os valores, útil para usar o app em público.
+- Ao digitar uma descrição que você já usou, o app sugere o nome e repete a categoria e a forma de pagamento da última vez.
+- Se você ficar 30 dias sem fazer backup, o app avisa.
+
 Compras no cartão de crédito contam no mês em que a fatura vence, que é quando o dinheiro sai da conta.
 
 ## 4. Importar a fatura do banco

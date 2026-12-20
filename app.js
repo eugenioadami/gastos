@@ -7,7 +7,7 @@ const MESES = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov"
 const MESES_L = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 const $ = id => document.getElementById(id);
 const color = c => (CATS.find(x => x[0] === c) || CATS[9])[1];
-const brl = n => (Math.round(n * 100) / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const brl = n => S.priv ? "R$ •••••" : (Math.round(n * 100) / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const pad = n => String(n).padStart(2, "0");
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -36,13 +36,15 @@ function parseDate(s) {
 
 /* ===================== dados (só neste aparelho) ===================== */
 const KEY = "meus-gastos-v2";
-let S = { cards: [], items: [], incomes: [], paid: {}, lastPay: "pix" };
-try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); S.incomes ||= []; } catch (e) {}
+const BLANK = () => ({ cards: [], items: [], incomes: [], invs: [], rates: { cdi: 13.65, ipca: 4.5 }, paid: {}, lastPay: "pix" });
+let S = BLANK();
+try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) {}
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch (e) { toast("Não consegui salvar: armazenamento cheio ou bloqueado"); }
   render();
 }
+S.incomes ||= []; S.invs ||= []; S.rates ||= { cdi: 13.65, ipca: 4.5 }; S.firstUse ||= Date.now();
 try { navigator.storage?.persist?.(); } catch (e) {}
 
 /* ===================== lógica de fatura ===================== */
@@ -118,7 +120,9 @@ function render() {
   const now = NOW();
   horizon = [addM(now, 24), py + "-12", cur].sort().pop();
   const ap = allParts(), M = model(ap);
-  view === "mes" ? renderMes(ap, M) : renderPainel(ap, M);
+  if (view === "mes") { renderMes(ap, M); renderHelpers(); }
+  else if (view === "painel") renderPainel(ap, M);
+  else renderInv(ap, M);
 }
 
 function renderMes(ap, M) {
@@ -360,6 +364,8 @@ function openForm(it) {
   payOptions(it?.pay || S.lastPay);
   $("f-n").innerHTML = Array.from({ length: 24 }, (_, i) => `<option value="${i + 1}">${i ? (i + 1) + "x" : "À vista"}</option>`).join("");
   $("f-n").value = String(it?.n || 1);
+  const seen = new Set();
+  $("descs").innerHTML = S.items.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0)).map(x => x.desc).filter(d => d && !seen.has(d.toLowerCase()) && seen.add(d.toLowerCase())).slice(0, 300).map(d => `<option value="${esc(d)}">`).join("");
   $("fdel").hidden = !it; updInv(); open("dlg");
   if (!it) setTimeout(() => $("f-amt").focus(), 60);
 }
@@ -368,6 +374,16 @@ $("chips").onclick = e => { const b = e.target.closest("button"); if (b) { cat =
 ["f-pay", "f-date", "f-n", "f-rec"].forEach(i => $(i).addEventListener("change", updInv));
 $("list").onclick = e => { const b = e.target.closest(".it"); if (b) openForm(S.items.find(x => x.id === b.dataset.id)); };
 $("f-amt").oninput = () => $("f-amt").setCustomValidity("");
+$("f-desc").addEventListener("change", () => {              // repete categoria e pagamento da última compra igual
+  if (editing) return;
+  const d = $("f-desc").value.trim().toLowerCase(); if (!d) return;
+  const last = S.items.filter(x => (x.desc || "").toLowerCase() === d).sort((a, b) => (b.ts || 0) - (a.ts || 0))[0];
+  if (!last) return;
+  cat = last.cat; chips();
+  if (cardOf(last.pay) || CASH.some(c => c[0] === last.pay)) $("f-pay").value = last.pay;
+  if (last.rec) $("f-rec").checked = true;
+  updInv();
+});
 $("form").onsubmit = e => {
   e.preventDefault();
   const amount = parseAmt($("f-amt").value);
@@ -433,12 +449,14 @@ $("yprev").onclick = () => { py--; render(); };
 $("ynext").onclick = () => { py++; render(); };
 function setView(v) {
   view = v;
-  $("vMes").hidden = v !== "mes"; $("vPainel").hidden = v !== "painel";
+  $("vMes").hidden = v !== "mes"; $("vPainel").hidden = v !== "painel"; $("vInv").hidden = v !== "inv";
+  $("add").hidden = v === "inv"; $("tabInv").setAttribute("aria-selected", v === "inv");
   $("tabMes").setAttribute("aria-selected", v === "mes"); $("tabPainel").setAttribute("aria-selected", v === "painel");
   render(); scrollTo(0, 0);
 }
 $("tabMes").onclick = () => setView("mes");
 $("tabPainel").onclick = () => setView("painel");
+$("tabInv").onclick = () => setView("inv");
 
 /* ---------- cartões ---------- */
 let editCard = null;
@@ -491,6 +509,7 @@ $("cdel").onclick = async () => {
 /* ---------- menu ---------- */
 $("menuBtn").onclick = () => open("mdlg");
 $("mCard").onclick = () => { $("mdlg").close(); openCard(); };
+$("mInc").onclick = () => { $("mdlg").close(); openInc(); };
 $("mHelp").onclick = () => { $("mdlg").close(); open("hdlg"); };
 
 /* ---------- backup ---------- */
@@ -499,11 +518,12 @@ $("mExport").onclick = async () => {
   const blob = new Blob([JSON.stringify({ app: "meus-gastos", v: 2, exportado: new Date().toISOString(), dados: S }, null, 1)], { type: "application/json" });
   const file = new File([blob], name, { type: "application/json" });
   try {
-    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: name }); toast("Backup pronto"); return; }
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: name }); S.lastBackup = Date.now(); save(); toast("Backup pronto"); return; }
   } catch (e) { if (e.name === "AbortError") return; }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  S.lastBackup = Date.now(); save();
   toast("Backup salvo em Arquivos/Downloads");
 };
 $("mRestore").onclick = () => $("restoreFile").click();
@@ -514,7 +534,7 @@ $("restoreFile").onchange = async e => {
     if (j.app !== "meus-gastos" || !d || !Array.isArray(d.items) || !Array.isArray(d.cards)) throw 0;
     $("mdlg").close();
     if (!await ask("Restaurar backup?", "Isso substitui todos os dados atuais por " + d.items.length + " lançamentos e " + d.cards.length + " cartões do backup.", "Restaurar")) return;
-    S = Object.assign({ cards: [], items: [], incomes: [], paid: {}, lastPay: "pix" }, d); save(); toast("Backup restaurado");
+    S = Object.assign(BLANK(), d, { firstUse: d.firstUse || Date.now() }); privUI(); save(); toast("Backup restaurado");
   } catch (err) { toast("Esse arquivo não é um backup válido"); }
 };
 
@@ -632,6 +652,126 @@ $("iform").onsubmit = e => {
   if (c && inv) cur = inv;
   $("idlg").close(); save(); toast(n + " lançamentos importados");
 };
+
+/* ===================== investimentos ===================== */
+const POUP = 6.17;                                     // 0,5% ao mês (Selic > 8,5%), TR desconsiderada
+const pct = n => (Math.round(n * 100) / 100).toLocaleString("pt-BR") + "%";
+function annual(v) {
+  const r = S.rates;
+  if (v.type === "cdi") return r.cdi * v.rate / 100;
+  if (v.type === "pre") return v.rate;
+  if (v.type === "ipca") return ((1 + r.ipca / 100) * (1 + v.rate / 100) - 1) * 100;
+  if (v.type === "poup") return POUP;
+  return v.rate || 0;
+}
+const rateLabel = v => ({ cdi: pct(v.rate) + " do CDI", pre: pct(v.rate) + " ao ano", ipca: "IPCA + " + pct(v.rate), poup: "Poupança", var: "" }[v.type]) + (v.type === "var" ? "Sua expectativa: " + pct(v.rate) + " a.a. (sem garantia)" : " · " + pct(annual(v)) + " a.a.");
+function proj(v, months = 12) {
+  const m = Math.pow(1 + annual(v) / 100, 1 / 12) - 1, path = [];
+  let b = v.bal, ap = 0;
+  for (let k = 1; k <= months; k++) { b = b * (1 + m) + (v.mon || 0); ap += v.mon || 0; path.push({ b, ap }); }
+  return { path, final: b, ap, gain: b - v.bal - ap, monthNow: v.bal * m };
+}
+function irRate(v, months) {                           // tabela regressiva da renda fixa
+  if (v.free || v.type === "poup" || v.type === "var") return 0;
+  const days = (Date.now() - new Date((v.since || todayStr()) + "T12:00")) / 864e5 + months * 30.4;
+  return days <= 180 ? 22.5 : days <= 360 ? 20 : days <= 720 ? 17.5 : 15;
+}
+function renderInv(ap, M) {
+  const vs = S.invs, P = vs.map(v => ({ v, p: proj(v) }));
+  const bal = sum(vs, v => v.bal), fin = sum(P, x => x.p.final), gain = sum(P, x => x.p.gain);
+  const net = sum(P, x => x.p.gain * (1 - irRate(x.v, 12) / 100)), mon = sum(vs, v => v.mon || 0);
+  const wavg = bal ? sum(vs, v => v.bal * annual(v)) / bal : 0, nowM = sum(P, x => x.p.monthNow);
+  $("ibig").textContent = brl(bal);
+  $("isub").textContent = vs.length ? "Hoje rende cerca de " + brl(nowM) + " por mês" : "Cadastre seus investimentos para ver quanto vão render";
+  const k = (l, v, sub) => `<div><small>${l}</small><b>${v}</b>${sub ? `<span>${sub}</span>` : ""}</div>`;
+  $("ikpis").innerHTML = k("Rendimento em 12 meses", brl(gain), "líquido de IR ≈ " + brl(net)) + k("Patrimônio em 12 meses", brl(fin), "com aportes e rendimento") +
+    k("Aportes por mês", brl(mon), brl(mon * 12) + " no ano") + k("Rentabilidade média", pct(wavg) + " a.a.", "CDI hoje: " + pct(S.rates.cdi));
+  $("invs").innerHTML = P.length ? P.map(({ v, p }) => `<button class="ivc" data-inv="${esc(v.id)}"><div><p>${esc(v.name)}</p><small>${esc(rateLabel(v))}${v.free ? " · isento" : ""}</small></div><div class="r"><b>${brl(v.bal)}</b><small class="pos">+ ${brl(p.gain)} em 12 meses</small></div></button>`).join("")
+    : '<p class="empty">Nenhum investimento cadastrado. Toque em “+ Investimento”.</p>';
+  // gráfico 12 meses
+  if (P.length) {
+    const rows = Array.from({ length: 12 }, (_, i) => {
+      const tot = sum(P, x => x.p.path[i].b), base = bal + sum(P, x => x.p.path[i].ap);
+      return { ym: addM(NOW(), i + 1), tot, base, g: tot - base };
+    });
+    const mx = rows[11].tot || 1;
+    $("ichart").innerHTML = rows.map(r => `<div class="crow"><span class="cm">${ymLabel(r.ym)}</span><div class="cb st"><i class="g" style="width:${r.base / mx * 100}%"></i><i class="r" style="width:${Math.max(0, r.g) / mx * 100}%"></i></div><em>${brl(r.tot).replace("R$", "").trim()}</em></div>`).join("");
+  } else $("ichart").innerHTML = '<p class="empty">O gráfico aparece quando você cadastrar um investimento.</p>';
+  // simulação com a sobra prevista
+  const sobra = M.cur.R ? M.cur.R - M.curProj : 0, cdi = S.rates.cdi, mm = Math.pow(1 + cdi / 100, 1 / 12) - 1;
+  const fv = (pm, n) => pm * ((Math.pow(1 + mm, n) - 1) / mm);
+  if (sobra > 0) {
+    const y1 = fv(sobra, 12), y5 = fv(sobra, 60);
+    $("isim").innerHTML = `<div class="tip good"><b>Investindo a sua sobra prevista de ${brl(sobra)} por mês</b><p>A 100% do CDI (${pct(cdi)} a.a.), em 12 meses você teria <b>${brl(y1)}</b>, sendo ${brl(y1 - sobra * 12)} de rendimento. Em 5 anos, ${brl(y5)}, sendo ${brl(y5 - sobra * 60)} de rendimento (valores brutos, mantendo a taxa atual).</p></div>`;
+  } else $("isim").innerHTML = `<div class="tip info"><b>Cadastre receitas e gastos</b><p>Com a sobra prevista do mês, o app simula quanto ela renderia se fosse investida.</p></div>`;
+  if (document.activeElement !== $("t-cdi")) $("t-cdi").value = String(S.rates.cdi).replace(".", ",");
+  if (document.activeElement !== $("t-ipca")) $("t-ipca").value = String(S.rates.ipca).replace(".", ",");
+}
+let editInv = null;
+function invFields() {
+  const t = $("v-type").value;
+  $("vRateWrap").style.display = t === "poup" ? "none" : "";
+  $("vRateLbl").textContent = { cdi: "Rentabilidade (% do CDI)", pre: "Taxa (% ao ano)", ipca: "Taxa acima do IPCA (% ao ano)", var: "Quanto você espera que renda (% ao ano)" }[t] || "";
+  $("v-rate").placeholder = { cdi: "Ex.: 100", pre: "Ex.: 12,5", ipca: "Ex.: 6,5", var: "Ex.: 10" }[t] || "";
+  $("vTaxWrap").style.display = t === "poup" || t === "var" ? "none" : "";
+}
+function openInv(v) {
+  editInv = v || null;
+  $("vtitle").textContent = v ? "Editar investimento" : "Novo investimento";
+  $("v-name").value = v?.name || ""; $("v-type").value = v?.type || "cdi";
+  $("v-rate").value = v?.rate != null && v.type !== "poup" ? String(v.rate).replace(".", ",") : "";
+  $("v-bal").value = v ? String(v.bal).replace(".", ",") : ""; $("v-mon").value = v?.mon ? String(v.mon).replace(".", ",") : "";
+  $("v-free").checked = !!v?.free; $("v-since").value = v?.since || todayStr();
+  $("vdel").hidden = !v; invFields(); open("vdlg");
+}
+$("v-type").onchange = invFields;
+$("addInv").onclick = () => openInv();
+$("invs").onclick = e => { const b = e.target.closest("[data-inv]"); if (b) openInv(S.invs.find(v => v.id === b.dataset.inv)); };
+$("vform").onsubmit = e => {
+  e.preventDefault();
+  const name = $("v-name").value.trim(), type = $("v-type").value, rate = parseAmt($("v-rate").value), bal = parseAmt($("v-bal").value);
+  const bad = (el, msg) => { el.setCustomValidity(msg); el.reportValidity(); setTimeout(() => el.setCustomValidity(""), 2500); };
+  if (!name) return bad($("v-name"), "Dê um nome");
+  if (type !== "poup" && !(rate >= 0)) return bad($("v-rate"), "Informe a taxa");
+  if (!(bal >= 0)) return bad($("v-bal"), "Informe o saldo (pode ser 0)");
+  const mon = parseAmt($("v-mon").value);
+  const v = { id: editInv?.id || uid(), name, type, rate: type === "poup" ? 0 : rate, bal, mon: mon > 0 ? mon : 0, free: $("v-free").checked, since: $("v-since").value || todayStr(), date: todayStr() };
+  const i = S.invs.findIndex(x => x.id === v.id);
+  i < 0 ? S.invs.push(v) : (S.invs[i] = v);
+  $("vdlg").close(); save(); toast(editInv ? "Investimento atualizado" : "Investimento salvo");
+};
+$("vdel").onclick = () => {
+  if (!editInv) return;
+  const before = S.invs.slice(); S.invs = S.invs.filter(v => v.id !== editInv.id);
+  undoFn = () => { S.invs = before; }; $("vdlg").close(); save(); toast("Investimento excluído", true);
+};
+for (const [id, key] of [["t-cdi", "cdi"], ["t-ipca", "ipca"]]) $(id).addEventListener("change", () => {
+  const n = parseAmt($(id).value); if (n >= 0) { S.rates[key] = n; save(); } else $(id).value = String(S.rates[key]).replace(".", ",");
+});
+
+/* ===================== primeiros passos e backup ===================== */
+function renderHelpers() {
+  const steps = [[S.incomes.length > 0, "Cadastre sua receita (salário)", "inc"], [S.cards.length > 0, "Adicione seu cartão de crédito", "card"], [S.items.length > 0, "Lance um gasto ou importe a fatura", "add"]];
+  $("onb").innerHTML = S.onbDone || steps.every(s => s[0]) ? "" :
+    `<section class="onb"><header><h4>Primeiros passos</h4><button id="onbX">Dispensar</button></header>${steps.map(s => `<button class="step${s[0] ? " ok" : ""}" data-step="${s[2]}"><span>${s[0] ? "✓" : ""}</span>${s[1]}</button>`).join("")}</section>`;
+  const since = S.lastBackup || S.firstUse, days = Math.floor((Date.now() - since) / 864e5);
+  const show = S.items.length && days >= 30 && !(S.bkSnooze && Date.now() - S.bkSnooze < 7 * 864e5);
+  $("bk").innerHTML = show ? `<div class="bk"><p>${S.lastBackup ? "Seu último backup foi há " + days + " dias." : "Você ainda não fez nenhum backup."} Os dados ficam só neste iPhone.</p><div><button id="bkNo">Depois</button><button id="bkGo" class="pri">Fazer backup</button></div></div>` : "";
+}
+$("onb").onclick = e => {
+  if (e.target.closest("#onbX")) { S.onbDone = true; save(); return; }
+  const b = e.target.closest("[data-step]"); if (!b || b.classList.contains("ok")) return;
+  ({ inc: () => openInc(), card: () => openCard(), add: () => openForm() })[b.dataset.step]();
+};
+$("bk").onclick = e => {
+  if (e.target.closest("#bkNo")) { S.bkSnooze = Date.now(); save(); }
+  if (e.target.closest("#bkGo")) $("mExport").click();
+};
+
+/* ===================== privacidade ===================== */
+function privUI() { $("privBtn").setAttribute("aria-pressed", !!S.priv); $("privBtn").textContent = S.priv ? "Mostrar valores" : "Ocultar valores"; }
+$("privBtn").onclick = () => { S.priv = !S.priv; privUI(); save(); };
+privUI();
 
 /* ===================== início ===================== */
 render();

@@ -20,15 +20,13 @@
 <main>
   <header>
     <h1>Meus gastos</h1>
-    <button id="menuBtn" class="ghost" aria-label="Menu">Menu</button>
+    <button id="privBtn" class="ghost" aria-pressed="false" aria-label="Esconder valores">Ocultar valores</button>
   </header>
-  <nav class="tabs" role="tablist">
-    <button id="tabMes" role="tab" aria-selected="true">Mês</button>
-    <button id="tabPainel" role="tab" aria-selected="false">Painel</button>
-  </nav>
 
   <!-- ============ MÊS ============ -->
   <div id="vMes">
+    <div id="bk"></div>
+    <div id="onb"></div>
     <div class="mon"><button id="prev" aria-label="Mês anterior">‹</button><span id="mlabel"></span><button id="next" aria-label="Próximo mês">›</button></div>
 
     <section class="hero">
@@ -79,9 +77,38 @@
     <h2>Sugestões para economizar</h2>
     <div id="tips"></div>
   </div>
+  <!-- ============ INVESTIMENTOS ============ -->
+  <div id="vInv" hidden>
+    <section class="hero dark">
+      <small>Patrimônio investido</small>
+      <div class="big" id="ibig">R$ 0,00</div>
+      <div class="row"><span id="isub"></span></div>
+    </section>
+    <div class="kpis" id="ikpis"></div>
+    <div class="h2row"><h2>Seus investimentos</h2><button class="mini" id="addInv">+ Investimento</button></div>
+    <div id="invs"></div>
+    <h2>Patrimônio nos próximos 12 meses</h2>
+    <p class="hint legend"><span class="sw g"></span>Saldo + aportes <span class="sw r"></span>Rendimento acumulado</p>
+    <div id="ichart"></div>
+    <h2>E se você investir o que sobra?</h2>
+    <div id="isim"></div>
+    <h2>Taxas de referência</h2>
+    <div class="two">
+      <div><label for="t-cdi">CDI (% ao ano)</label><input id="t-cdi" inputmode="decimal"></div>
+      <div><label for="t-ipca">IPCA projetado (% ao ano)</label><input id="t-ipca" inputmode="decimal"></div>
+    </div>
+    <p class="hint">Atualize quando o Copom mudar a Selic. Poupança: 0,5% ao mês enquanto a Selic estiver acima de 8,5% (TR desconsiderada). As projeções usam as taxas que você informou e não são recomendação de investimento.</p>
+  </div>
+
   <p class="note">Seus dados ficam só neste aparelho. Faça um backup de vez em quando pelo Menu.</p>
 </main>
 <button class="fab" id="add">+ Novo gasto</button>
+<nav class="tabbar" role="tablist" aria-label="Seções">
+  <button id="tabMes" role="tab" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Mês</button>
+  <button id="tabPainel" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Painel</button>
+  <button id="tabInv" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>Investir</button>
+  <button id="menuBtn" aria-label="Mais opções"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>Mais</button>
+</nav>
 <div class="toast" id="toast"><span id="tmsg"></span><button id="undo">Desfazer</button></div>
 
 <!-- Novo gasto -->
@@ -93,7 +120,8 @@
     <label>Categoria</label>
     <div class="chips" id="chips"></div>
     <label for="f-desc">Descrição</label>
-    <input id="f-desc" autocomplete="off" placeholder="Ex.: mercado, Uber, farmácia">
+    <input id="f-desc" autocomplete="off" list="descs" placeholder="Ex.: mercado, Uber, farmácia">
+    <datalist id="descs"></datalist>
     <div class="two">
       <div><label for="f-date">Data da compra</label><input id="f-date" type="date"></div>
       <div><label for="f-pay">Pagamento</label><select id="f-pay"></select></div>
@@ -130,6 +158,40 @@
   </form>
 </dialog>
 
+<!-- Investimento -->
+<dialog id="vdlg">
+  <form id="vform">
+    <h3 id="vtitle">Novo investimento</h3>
+    <label for="v-name">Nome</label>
+    <input id="v-name" autocomplete="off" placeholder="Ex.: CDB Banco X, Tesouro Selic, Reserva">
+    <label for="v-type">Tipo de rendimento</label>
+    <select id="v-type">
+      <option value="cdi">Pós-fixado (% do CDI): CDB, LCI, LCA, Tesouro Selic</option>
+      <option value="pre">Prefixado (% ao ano)</option>
+      <option value="ipca">IPCA + taxa: Tesouro IPCA+, CDB IPCA</option>
+      <option value="poup">Poupança</option>
+      <option value="var">Renda variável: ações, FIIs, cripto</option>
+    </select>
+    <div id="vRateWrap"><label for="v-rate" id="vRateLbl">Rentabilidade (% do CDI)</label>
+    <input id="v-rate" inputmode="decimal" placeholder="Ex.: 100"></div>
+    <div class="two">
+      <div><label for="v-bal">Saldo atual (R$)</label><input id="v-bal" inputmode="decimal" placeholder="0,00"></div>
+      <div><label for="v-mon">Aporte por mês (R$)</label><input id="v-mon" inputmode="decimal" placeholder="0,00"></div>
+    </div>
+    <div id="vTaxWrap">
+      <label class="check"><input type="checkbox" id="v-free"> Isento de IR (LCI, LCA, CRI, CRA, debêntures incentivadas)</label>
+      <label for="v-since">Aplicado desde</label>
+      <input id="v-since" type="date">
+      <p class="hint">Usado para estimar o IR, que cai de 22,5% a 15% conforme o tempo aplicado.</p>
+    </div>
+    <div class="acts">
+      <button type="button" class="sec del" id="vdel" hidden>Excluir</button>
+      <button type="button" class="sec" data-close>Cancelar</button>
+      <button type="submit" class="pri">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- Cartão -->
 <dialog id="cdlg">
   <form id="cform">
@@ -159,6 +221,7 @@
   <h3>Menu</h3>
   <div class="menu">
     <button id="mCard">Adicionar cartão</button>
+    <button id="mInc">Adicionar receita</button>
     <button id="mImport">Importar fatura ou arquivo do Atalho</button>
     <button id="mExport">Fazer backup (exportar)</button>
     <button id="mRestore">Restaurar backup</button>

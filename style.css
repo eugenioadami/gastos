@@ -116,3 +116,37 @@ label.check input{width:22px;height:22px;-webkit-appearance:auto;appearance:auto
 .tip{border-radius:14px;padding:12px 14px;margin-bottom:8px;background:var(--card);border-left:4px solid var(--mute)}
 .tip b{display:block}.tip p{margin:2px 0 0;font-size:14px;color:var(--mute)}
 .tip.good{border-color:var(--ok)}.tip.warn{border-color:#f08c00}.tip.bad{border-color:var(--red)}.tip.info{border-color:#1971c2}
+/* ---- v4: barra de abas inferior (padrão iOS, ao alcance do polegar) ---- */
+main{padding-bottom:calc(170px + env(safe-area-inset-bottom))}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:8;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:4px max(8px,calc(50% - 280px)) calc(4px + env(safe-area-inset-bottom))}
+.tabbar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:700;color:var(--mute);min-height:50px;border-radius:10px}
+.tabbar svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tabbar circle{fill:currentColor;stroke:none}
+.tabbar button[aria-selected=true]{color:var(--ink)}
+.tabbar button[aria-selected=true] svg{stroke-width:2.6}
+.fab{bottom:calc(76px + env(safe-area-inset-bottom))}
+.fab[hidden]{display:none}
+.toast{bottom:calc(146px + env(safe-area-inset-bottom))}
+#privBtn{font-size:14px}
+#privBtn[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+/* ---- primeiros passos e backup ---- */
+.onb{border:2px solid var(--y);border-radius:16px;padding:12px 14px;margin:4px 0 14px}
+.onb header{margin-bottom:4px}.onb h4{margin:0;font-size:17px}
+.onb header button{min-height:32px;font-size:13px;color:var(--mute);font-weight:600}
+.step{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font-weight:600;padding:0 2px}
+.step span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:2px solid var(--line);font-size:14px;flex:none}
+.step.ok{color:var(--mute);text-decoration:line-through}
+.step.ok span{background:var(--ok);border-color:var(--ok);color:#fff}
+.bk{background:var(--card);border-radius:16px;padding:12px 14px;margin:4px 0 14px;border-left:4px solid #f08c00}
+.bk p{margin:0 0 8px;font-size:14px}
+.bk div{display:flex;gap:8px;justify-content:flex-end}
+.bk button{min-height:38px;padding:0 14px;font-weight:700;font-size:14px}
+/* ---- investimentos ---- */
+.hero.dark{background:#101418;color:#fff}
+.hero.dark small{opacity:.7}
+.ivc{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:8px}
+.ivc p{margin:0;font-weight:700}.ivc small{display:block;color:var(--mute);font-size:12px}
+.ivc .r{text-align:right;flex:none}.ivc .r b{font-variant-numeric:tabular-nums}
+.ivc .r small.pos{color:var(--ok);font-weight:700}
+.cb.st{display:flex;gap:0}.cb.st i{height:12px;border-radius:0}.cb.st i:first-child{border-radius:4px 0 0 4px}.cb.st i:last-child{border-radius:0 4px 4px 0}
+#isim b{color:inherit}
