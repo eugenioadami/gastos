@@ -14,7 +14,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
-<link rel="stylesheet" href="style.css">
+<meta name="app-version" content="5">
+<link rel="stylesheet" href="style.css?v=5">
+<script src="rescue.js?v=5"></script>
 </head>
 <body>
 <main>
@@ -228,6 +230,7 @@
     <button id="mHelp">Como registrar compras do Apple Pay</button>
   </div>
   <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+  <p class="hint ver">Meus gastos · versão 5</p>
   <div class="acts"><button type="button" class="sec" data-close>Fechar</button></div>
 </dialog>
 
@@ -267,6 +270,6 @@
   <div class="acts"><button type="button" class="sec" id="qno">Cancelar</button><button type="button" class="pri" id="qyes">Confirmar</button></div>
 </dialog>
 
-<script src="app.js"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

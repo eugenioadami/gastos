@@ -1,5 +1,24 @@
 "use strict";
 {
+/* ===================== versão ===================== */
+// Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
+// recarrega buscando tudo de novo em vez de quebrar.
+const VERSION = "5";
+const pageV = document.querySelector('meta[name="app-version"]')?.content;
+if (pageV !== VERSION) {
+  const n = +(sessionStorage.getItem("mg-reload") || 0);
+  if (n < 2) {
+    sessionStorage.setItem("mg-reload", n + 1);
+    (async () => {                                       // limpa o cache e abre um endereço novo (fura o cache do iPhone)
+      try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
+      location.replace(location.pathname + "?r=" + Date.now());
+    })();
+  } else if (window.appRescue) window.appRescue("Versões diferentes: página " + pageV + ", código " + VERSION, "O app não terminou de atualizar", "Conecte-se à internet e toque em Recarregar. Seus dados não foram afetados.");
+  else document.body.insertAdjacentHTML("afterbegin", '<p style="position:fixed;inset:0;z-index:99;background:#fff;padding:40px 20px;font:18px system-ui">O app não terminou de atualizar. Conecte-se à internet, feche o app e abra de novo. Seus dados continuam salvos.</p>');
+  throw new Error("versão diferente");
+}
+sessionStorage.removeItem("mg-reload");
+
 /* ===================== utilidades ===================== */
 const CATS = [["Alimentação","#e8590c"],["Mercado","#2f9e44"],["Transporte","#1971c2"],["Moradia","#7048e8"],["Contas","#0c8599"],["Saúde","#e03131"],["Lazer","#d6336c"],["Compras","#f08c00"],["Educação","#5c940d"],["Outros","#868e96"]];
 const CASH = [["pix","Pix"],["debito","Débito"],["dinheiro","Dinheiro"]];
@@ -20,6 +39,7 @@ function parseAmt(s) {
   s = String(s ?? "").trim().replace(/[R$\s]/g, "");
   if (/^\(.*\)$/.test(s)) s = "-" + s.slice(1, -1);
   if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");   // "6.500" = seis mil e quinhentos
   const n = parseFloat(s);
   return isFinite(n) ? Math.round(n * 100) / 100 : NaN;
 }
@@ -45,7 +65,19 @@ function save() {
   render();
 }
 S.incomes ||= []; S.invs ||= []; S.rates ||= { cdi: 13.65, ipca: 4.5 }; S.firstUse ||= Date.now();
-try { navigator.storage?.persist?.(); } catch (e) {}
+function sanitize() {                                   // conserta registros incompletos em vez de travar
+  const okDate = d => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
+  for (const k of ["items", "incomes"]) S[k] = (Array.isArray(S[k]) ? S[k] : []).filter(x => x && typeof x === "object").map(x => {
+    if (!okDate(x.date)) x.date = todayStr();
+    x.amount = Number(x.amount) || 0; x.id ||= uid();
+    return x;
+  });
+  S.cards = (S.cards || []).filter(c => c && c.id).map(c => (c.close = +c.close || 1, c.due = +c.due || 10, c.name ||= "Cartão", c));
+  S.invs = (S.invs || []).filter(v => v && v.id).map(v => (v.bal = Number(v.bal) || 0, v.rate = Number(v.rate) || 0, v.mon = Number(v.mon) || 0, v));
+  for (const x of S.items) if (!CATS.some(c => c[0] === x.cat)) x.cat = "Outros";
+}
+sanitize();
+try { navigator.storage?.persist?.().catch(() => {}); } catch (e) {}
 
 /* ===================== lógica de fatura ===================== */
 const cardOf = id => S.cards.find(c => c.id === id);
@@ -117,6 +149,9 @@ let cur = NOW(), py = +NOW().slice(0, 4), view = "mes", editing = null, cat = "A
 const mLong = ym => MESES_L[+ym.slice(5, 7) - 1];
 
 function render() {
+  try { renderAll(); } catch (e) { console.error(e); window.appRescue?.(e); }
+}
+function renderAll() {
   const now = NOW();
   horizon = [addM(now, 24), py + "-12", cur].sort().pop();
   const ap = allParts(), M = model(ap);
@@ -534,7 +569,7 @@ $("restoreFile").onchange = async e => {
     if (j.app !== "meus-gastos" || !d || !Array.isArray(d.items) || !Array.isArray(d.cards)) throw 0;
     $("mdlg").close();
     if (!await ask("Restaurar backup?", "Isso substitui todos os dados atuais por " + d.items.length + " lançamentos e " + d.cards.length + " cartões do backup.", "Restaurar")) return;
-    S = Object.assign(BLANK(), d, { firstUse: d.firstUse || Date.now() }); privUI(); save(); toast("Backup restaurado");
+    S = Object.assign(BLANK(), d, { firstUse: d.firstUse || Date.now() }); sanitize(); privUI(); save(); toast("Backup restaurado");
   } catch (err) { toast("Esse arquivo não é um backup válido"); }
 };
 
