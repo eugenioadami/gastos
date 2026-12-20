@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "9";
+const VERSION = "10";
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
   const n = +(sessionStorage.getItem("mg-reload") || 0);
@@ -208,8 +208,8 @@ function renderHome(ap, M) {
   $("split").innerHTML = `<button class="tile in" data-go="inc"><small>Entrou ${ico("i-chev")}</small><b>${brl(s.R)}</b></button>
     <button class="tile" data-go="out"><small>Saiu ${ico("i-chev")}</small><b>${brl(s.G)}</b></button>` +
     (s.G > 0 ? `<div class="tile wide"><div class="stack">${seg(s.fix, "--fix")}${seg(s.parc, "--parc")}${seg(s.var, "--var")}</div><div class="leg">
-      ${[["--fix", "Contas fixas", s.fix], ["--parc", "Parcelas", s.parc], ["--var", "Dia a dia", s.var]].filter(r => r[2] > 0)
-        .map(r => `<span><i style="background:var(${r[0]})"></i>${r[1]}<b>${brl(r[2])}</b></span>`).join("")}</div></div>` : "");
+      ${[["--fix", "Contas fixas", s.fix, "fix"], ["--parc", "Parcelas", s.parc, "parc"], ["--var", "Dia a dia", s.var, "out"]].filter(r => r[2] > 0)
+        .map(r => `<button data-go="${r[3]}"><i style="background:var(${r[0]})"></i>${r[1]}<b>${brl(r[2])}</b>${ico("i-chev")}</button>`).join("")}</div></div>` : "");
 
   // cartões
   $("cards").innerHTML = S.cards.map((c, i) => cardTile(c, i, ap, today)).join("") +
@@ -302,12 +302,34 @@ function dayLabel(d, short) {
 }
 
 /* ===================== LANÇAMENTOS ===================== */
+/* todas as compras parceladas que ainda têm parcelas a pagar a partir do mês visto */
+function openParc(from) {
+  return S.items.filter(x => !x.rec && (x.n | 0) > 1).map(x => {
+    const ps = one(x, x.date, "var"), left = ps.filter(p => p.ym >= from);
+    if (!left.length) return null;
+    return { x, c: ps[0].card, now: left[0], last: ps[ps.length - 1], left: sum(left, p => p.v), nLeft: left.length };
+  }).filter(Boolean).sort((a, b) => a.last.ym.localeCompare(b.last.ym) || b.left - a.left);
+}
+function parcPanel() {
+  const L = openParc(cur);
+  if (!L.length) return `<div class="panel" style="margin-top:14px">${empty("Nenhuma compra parcelada em aberto", "Ao lançar um gasto no cartão, escolha o número de parcelas. Na importação da fatura, linhas como “Parcela 3/10” viram parcelas automaticamente.")}</div>`;
+  const mes = sum(L.filter(l => l.now.ym === cur), l => l.now.v), tot = sum(L, l => l.left), end = L[L.length - 1].last.ym;
+  return `<div class="ptop"><div><small>Parcelas em ${esc(mLong(cur).toLowerCase())}</small><b>${brl(mes)}</b></div><div><small>Falta pagar</small><b>${brl(tot)}</b></div><div><small>Acabam em</small><b>${ymLabel(end)}</b></div></div>
+    <p class="day"><span>${L.length} compra${L.length > 1 ? "s" : ""} parcelada${L.length > 1 ? "s" : ""} em aberto</span><span></span></p>
+    <div class="panel">${L.map(l => {
+      const x = l.x, ip = l.now.ym === cur ? l.now.i : l.now.i - 1, pct = Math.round(ip / x.n * 100);
+      return `<button class="row prow" data-id="${esc(x.id)}">${catIco(x.cat)}<span class="mid"><b>${esc(x.desc || x.cat)}</b>
+        <small><span class="tg">${l.now.ym === cur ? l.now.i : "próx. " + l.now.i}/${x.n}</span> ${esc(l.c?.name || "")} · ${x.n}x de ${brl(l.now.v)} · até ${ymLabel(l.last.ym)}</small>
+        <span class="pbar"><i style="width:${pct}%"></i></span></span><span class="pv"><strong>${brl(l.left)}</strong><small>faltam ${l.nLeft}</small></span></button>`;
+    }).join("")}</div>`;
+}
 function renderList(ap) {
   const s = stats(cur, ap), q = norm($("q").value.trim());
   $("lsum").innerHTML = `<div><small>Entrou</small><b class="pos">${brl(s.R)}</b></div><div><small>Saiu</small><b>${brl(s.G)}</b></div><div><small>Saldo</small><b class="${s.R - s.G < 0 ? "neg" : ""}">${brl(s.R - s.G)}</b></div>`;
-  const F = [["all", "Tudo"], ["out", "Gastos"], ["inc", "Receitas"], ["fix", "Contas fixas"], ["parc", "Parcelas"], ...S.cards.map(c => ["c:" + c.id, c.name]), ["cash", "Pix, débito e dinheiro"]];
+  const F = [["all", "Tudo"], ["out", "Gastos"], ["inc", "Receitas"], ["fix", "Contas fixas"], ["parc", "Parcelas" + ((k => k ? " (" + k + ")" : "")(openParc(cur).length))], ...S.cards.map(c => ["c:" + c.id, c.name]), ["cash", "Pix, débito e dinheiro"]];
   if (!F.some(f => f[0] === filter)) filter = "all";
   $("filters").innerHTML = F.map(([k, l]) => `<button aria-pressed="${filter === k}" data-f="${esc(k)}">${esc(l)}</button>`).join("");
+  { const fb = $("filters"), on = fb.querySelector("[aria-pressed=true]"); if (on) fb.scrollLeft = Math.max(0, on.offsetLeft - fb.offsetLeft - 16); }
   let es = entries(ap).filter(e => {
     if (filter === "all") return true;
     if (filter === "inc") return e.t === "r";
@@ -315,6 +337,7 @@ function renderList(ap) {
     const p = e.p;
     return filter === "out" ? true : filter === "fix" ? p.kind === "fix" : filter === "parc" ? p.kind === "parc" : filter === "cash" ? !p.card : p.card?.id === filter.slice(2);
   });
+  if (filter === "parc" && !q) { $("list").innerHTML = parcPanel(); return; }
   if (q) es = es.filter(e => norm(e.t === "r" ? (e.r.desc || "receita") : (e.p.it.desc || "") + " " + e.p.it.cat).includes(q));
   const groups = [];
   for (const e of es) { const g = groups[groups.length - 1]; if (g && g.d === e.date) g.es.push(e); else groups.push({ d: e.date, es: [e] }); }
@@ -1072,6 +1095,7 @@ $("iform").onsubmit = e => {
   }
   const n = rows.filter(r => r.date).length, np = rows.filter(r => r.n > 1).length;
   if (c && inv) cur = inv;
+  if (np) { filter = "parc"; setView("list"); }
   undoFn = () => { S.items = before; };
   $("idlg").close(); save();
   toast(n + " lançamentos importados" + (np ? ", " + np + " parcelados" : "") + (drop.size ? " · " + drop.size + " corrigidos" : ""), true);
