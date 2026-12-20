@@ -15,9 +15,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
-<meta name="app-version" content="22">
-<link rel="stylesheet" href="style.css?v=22">
-<script src="rescue.js?v=22"></script>
+<meta name="app-version" content="23">
+<link rel="stylesheet" href="style.css?v=23">
+<script src="rescue.js?v=23"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -194,8 +194,15 @@
     <button class="row wipe" id="mWipe"><span>Apagar todos os lançamentos</span></button>
   </div>
   <input type="file" id="restoreFile" accept=".json,application/json" hidden>
-  <p class="hint center">Seus dados ficam só neste iPhone · versão 22</p>
+  <p class="hint center">Seus dados ficam só neste iPhone · versão 23</p>
   <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Fechar</button></div>
+</dialog>
+
+<!-- Detalhe do mês (Planejar) -->
+<dialog id="mdlg" class="sheet mdlg">
+  <div class="grab"></div>
+  <div id="mbody"></div>
+  <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Fechar</button><button type="button" class="btn pri" id="mlist">Ver lançamentos</button></div>
 </dialog>
 
 <!-- Importações feitas -->
@@ -312,6 +319,6 @@
   <div class="sheet-acts"><button type="button" class="btn ghost" id="qno">Cancelar</button><button type="button" class="btn pri" id="qyes">Confirmar</button></div>
 </dialog>
 
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>
