@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Meus gastos</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Gastos">
+<meta name="theme-color" content="#ffd84a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-512.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Meus gastos</h1>
+    <button id="menuBtn" class="ghost" aria-label="Menu">Menu</button>
+  </header>
+  <div class="mon"><button id="prev" aria-label="Mês anterior">‹</button><span id="mlabel"></span><button id="next" aria-label="Próximo mês">›</button></div>
+
+  <section class="hero">
+    <small id="hlabel">Ainda pode gastar</small>
+    <div class="big" id="hbig">R$ 0,00</div>
+    <div class="meter"><i id="meter"></i></div>
+    <div class="row"><span id="hsub"></span><button id="budgetBtn">Orçamento</button></div>
+  </section>
+
+  <h2>Cartões</h2>
+  <div id="cards"></div>
+
+  <h2>Por categoria</h2>
+  <div id="cats"></div>
+
+  <h2 id="ltitle">Lançamentos do mês</h2>
+  <div id="list"></div>
+  <p class="note">Seus dados ficam só neste aparelho. Faça um backup de vez em quando pelo Menu.</p>
+</main>
+<button class="fab" id="add">+ Novo gasto</button>
+<div class="toast" id="toast"><span id="tmsg"></span><button id="undo">Desfazer</button></div>
+
+<!-- Novo gasto -->
+<dialog id="dlg">
+  <form id="form">
+    <h3 id="dtitle">Novo gasto</h3>
+    <label for="f-amt">Valor total (R$)</label>
+    <input id="f-amt" inputmode="decimal" autocomplete="off" placeholder="0,00">
+    <label>Categoria</label>
+    <div class="chips" id="chips"></div>
+    <label for="f-desc">Descrição</label>
+    <input id="f-desc" autocomplete="off" placeholder="Ex.: mercado, Uber, farmácia">
+    <div class="two">
+      <div><label for="f-date">Data da compra</label><input id="f-date" type="date"></div>
+      <div><label for="f-pay">Pagamento</label><select id="f-pay"></select></div>
+    </div>
+    <div id="instWrap" class="two">
+      <div><label for="f-n">Parcelas</label><select id="f-n"></select></div>
+      <div><label>Cai na fatura</label><p id="f-inv" class="hint"></p></div>
+    </div>
+    <div class="acts">
+      <button type="button" class="sec del" id="fdel" hidden>Excluir</button>
+      <button type="button" class="sec" data-close>Cancelar</button>
+      <button type="submit" class="pri">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Orçamento -->
+<dialog id="bdlg">
+  <form id="bform">
+    <h3>Orçamento mensal</h3>
+    <label for="b-amt">Quanto quer gastar por mês, somando tudo (R$)</label>
+    <input id="b-amt" inputmode="decimal" autocomplete="off" placeholder="Ex.: 3000">
+    <div class="acts"><button type="button" class="sec" data-close>Cancelar</button><button type="submit" class="pri">Salvar</button></div>
+  </form>
+</dialog>
+
+<!-- Cartão -->
+<dialog id="cdlg">
+  <form id="cform">
+    <h3 id="ctitle">Novo cartão</h3>
+    <label for="c-name">Nome</label>
+    <input id="c-name" autocomplete="off" placeholder="Ex.: Nubank, Itaú Visa">
+    <label class="check"><input type="checkbox" id="c-ben"> Cartão benefício (VA/VR): não conta como gasto</label>
+    <div id="cFields">
+    <label for="c-lim">Limite (R$)</label>
+    <input id="c-lim" inputmode="decimal" autocomplete="off" placeholder="Ex.: 5000">
+    <div class="two">
+      <div><label for="c-close">Dia do fechamento</label><input id="c-close" inputmode="numeric" placeholder="Ex.: 3"></div>
+      <div><label for="c-due">Dia do vencimento</label><input id="c-due" inputmode="numeric" placeholder="Ex.: 10"></div>
+    </div>
+    <p class="hint">Compras feitas a partir do dia do fechamento entram na fatura seguinte.</p>
+    </div>
+    <div class="acts">
+      <button type="button" class="sec del" id="cdel" hidden>Excluir</button>
+      <button type="button" class="sec" data-close>Cancelar</button>
+      <button type="submit" class="pri">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Menu -->
+<dialog id="mdlg">
+  <h3>Menu</h3>
+  <div class="menu">
+    <button id="mCard">Adicionar cartão</button>
+    <button id="mImport">Importar fatura ou arquivo do Atalho</button>
+    <button id="mExport">Fazer backup (exportar)</button>
+    <button id="mRestore">Restaurar backup</button>
+    <button id="mHelp">Como registrar compras do Apple Pay</button>
+  </div>
+  <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+  <div class="acts"><button type="button" class="sec" data-close>Fechar</button></div>
+</dialog>
+
+<!-- Importar -->
+<dialog id="idlg">
+  <form id="iform">
+    <h3>Importar lançamentos</h3>
+    <p class="hint">Aceita a fatura exportada do banco em CSV ou OFX, e o arquivo criado pelo Atalho do Apple Pay.</p>
+    <label for="i-file">Arquivo</label>
+    <input id="i-file" type="file" accept=".csv,.ofx,.txt,text/csv,text/plain">
+    <label for="i-card">Cartão</label>
+    <select id="i-card"></select>
+    <label for="i-inv">Em qual fatura lançar</label>
+    <select id="i-inv"></select>
+    <div id="iprev" class="hint"></div>
+    <div class="acts"><button type="button" class="sec" data-close>Cancelar</button><button type="submit" class="pri" id="ibtn" disabled>Importar</button></div>
+  </form>
+</dialog>
+
+<!-- Ajuda Apple Pay -->
+<dialog id="hdlg">
+  <h3>Compras do Apple Pay</h3>
+  <ol class="steps">
+    <li>Abra o app <b>Atalhos</b> › aba <b>Automação</b> › <b>+</b> › <b>Transação</b>.</li>
+    <li>Escolha seus cartões. <b>Não marque o cartão alimentação/refeição</b> se não quiser nem registrar esses gastos. Marque <b>Executar Imediatamente</b> e toque em <b>Seguinte</b> › <b>Novo atalho em branco</b>.</li>
+    <li>Adicione a ação <b>Anexar ao Arquivo de Texto</b>. No texto, coloque: <b>Data Atual</b>; <b>Valor</b>; <b>Estabelecimento</b> ; <b>Cartão ou Passe</b> (separados por ponto e vírgula). Toque em <b>Data Atual</b> e escolha o formato <b>Curto</b>, sem hora.</li>
+    <li>Arquivo: <b>gastos-applepay.txt</b>, na pasta Atalhos do iCloud ou "No meu iPhone".</li>
+    <li>De vez em quando, use <b>Menu › Importar</b> e escolha esse arquivo, com a opção "Pela data da compra". Lançamentos repetidos são ignorados, e cada compra vai para o cartão certo pelo nome. Compras de um cartão cadastrado como benefício ficam registradas, mas não contam nos gastos.</li>
+  </ol>
+  <div class="acts"><button type="button" class="sec" data-close>Entendi</button></div>
+</dialog>
+
+<!-- Confirmação -->
+<dialog id="qdlg">
+  <h3 id="qtitle"></h3>
+  <p id="qmsg"></p>
+  <div class="acts"><button type="button" class="sec" id="qno">Cancelar</button><button type="button" class="pri" id="qyes">Confirmar</button></div>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>
