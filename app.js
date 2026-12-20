@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "11";
+const VERSION = "12";
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
   const n = +(sessionStorage.getItem("mg-reload") || 0);
@@ -75,6 +75,8 @@ function sanitize() {                                   // conserta registros in
   S.cards = (S.cards || []).filter(c => c && c.id).map(c => (c.close = +c.close || 1, c.due = +c.due || 10, c.name ||= "Cartão", c));
   S.invs = (S.invs || []).filter(v => v && v.id).map(v => (v.bal = Number(v.bal) || 0, v.rate = Number(v.rate) || 0, v.mon = Number(v.mon) || 0, v));
   for (const x of S.items) if (!CATS.some(c => c[0] === x.cat)) x.cat = "Outros";
+  S.skip = (Array.isArray(S.skip) ? S.skip : []).filter(ym => /^\d{4}-\d{2}$/.test(ym));
+  if (!S.skipV) { S.skipV = 1; if (S.items.some(x => x.date.startsWith("2026-12")) && !S.skip.includes("2026-12")) S.skip.push("2026-12"); }
 }
 sanitize();
 try { navigator.storage?.persist?.().catch(() => {}); } catch (e) {}
@@ -133,15 +135,16 @@ function stats(ym, ap) {
 function model(ap) {
   const now = NOW(), t = todayStr(), day = +t.slice(8, 10), D = dim(now);
   const hist = [];
-  for (let k = 1; k <= 6; k++) { const s = stats(addM(now, -k), ap); if (s.G > 0) hist.push(s); }
-  const cur = stats(now, ap), avg = f => hist.length ? sum(hist, f) / hist.length : 0;
+  const atip = ym => S.skip.includes(ym);                // meses atípicos ficam fora das médias
+  for (let k = 1; k <= 6; k++) { const ym = addM(now, -k); if (atip(ym)) continue; const s = stats(ym, ap); if (s.G > 0) hist.push(s); }
+  const cur = stats(now, ap), avg = f => hist.length ? sum(hist, f) / hist.length : 0, curAtip = atip(now);
   const avgCashVar = avg(s => s.cashVar);
   const estCash = day < 5 ? Math.max(cur.cashVar, avgCashVar) : Math.max(cur.cashVar, cur.cashVar / day * D);
   const curProj = cur.G - cur.cashVar + estCash;
-  const avgVar = hist.length ? avg(s => s.var) : cur.var - cur.cashVar + estCash;
-  const avgG = hist.length ? avg(s => s.G) : curProj;
+  const avgVar = hist.length ? avg(s => s.var) : curAtip ? 0 : cur.var - cur.cashVar + estCash;
+  const avgG = hist.length ? avg(s => s.G) : curAtip ? 0 : curProj;
   const gOf = (ym, s = stats(ym, ap)) => ym < now ? s.G : ym === now ? curProj : s.fix + s.parc + Math.max(s.var, avgVar);
-  return { now, cur, curProj, avgVar, avgG, hist, gOf, avg };
+  return { now, cur, curProj, avgVar, avgG, hist, gOf, avg, curAtip, noAvg: !hist.length && curAtip };
 }
 
 /* ===================== estado da tela ===================== */
@@ -371,25 +374,27 @@ function renderPlan(ap, M) {
 
   $("pHero").innerHTML = `<p class="hl">${py < nowY ? "Você guardou em " + py : "Previsão para guardar em " + py}</p>
     <p class="big${totS < 0 ? " neg" : ""}">${brl(totS)}</p>
-    <p class="soft">${totR ? "É " + Math.round(totS / totR * 100) + "% de tudo que você recebe no ano. " : ""}${py >= nowY ? "Calculado com suas receitas, contas fixas, parcelas e a sua média de gastos." : ""}</p>`;
+    <p class="soft">${totR ? "É " + Math.round(totS / totR * 100) + "% de tudo que você recebe no ano. " : ""}${py >= nowY ? (M.noAvg ? "Calculado só com receitas, contas fixas e parcelas: ainda não há meses normais para tirar a média do dia a dia." : "Calculado com suas receitas, contas fixas, parcelas e a sua média de gastos.") : ""}</p>` +
+    (S.skip.length ? `<p class="soft">Fora da média (mês atípico): ${S.skip.slice().sort().map(ymLabel).join(", ")}.</p>` : "");
   const k = (l, v, sub) => `<div><small>${l}</small><b>${v}</b>${sub ? `<span>${sub}</span>` : ""}</div>`;
   $("pKpis").innerHTML = k("Recebe no ano", brl(totR), py >= nowY ? "inclui previstas" : "") + k("Gasta no ano", brl(totG), py >= nowY ? "inclui previsão" : "") +
-    k("Gasto médio por mês", brl(M.avgG), M.hist.length ? "últimos " + M.hist.length + (M.hist.length > 1 ? " meses" : " mês") : "estimado pelo mês atual") +
+    k("Gasto médio por mês", M.noAvg ? "—" : brl(M.avgG), M.hist.length ? "últimos " + M.hist.length + (M.hist.length > 1 ? " meses" : " mês") : M.noAvg ? "começa no próximo mês" : "estimado pelo mês atual") +
     (curM ? k("Sobra prevista neste mês", brl(curM.saved), curM.R ? Math.round(curM.saved / curM.R * 100) + "% da receita" : "") : k(py < nowY ? "Guardado no ano" : "Guardado até agora", brl(py < nowY ? totS : savedSoFar), ""));
 
   // gráfico vertical: toque num mês para ver o detalhe
   if (!selM || selM.slice(0, 4) !== String(py)) selM = py === nowY ? now : py + "-01";
   const mx = Math.max(1, ...months.map(m => Math.max(m.R, m.g))), sm = months.find(m => m.ym === selM);
   $("chart").innerHTML = used.length ? `<div class="vbars">${months.map(m => `<button class="vb${m.ym === selM ? " sel" : ""}${m.fut ? " fut" : ""}" data-m="${m.ym}" aria-label="${mLong(m.ym)}"><span class="bars"><i class="r" style="height:${m.R / mx * 100}%"></i><i class="g" style="height:${m.g / mx * 100}%"></i></span><small>${MESES[+m.ym.slice(5, 7) - 1]}</small></button>`).join("")}</div>
-    <div class="vdet"><p>${mLong(sm.ym)}${sm.fut || sm.curr ? " (previsão)" : ""}</p><div><small>Receitas</small><b class="pos">${brl(sm.R)}</b></div><div><small>Gastos</small><b>${brl(sm.g)}</b></div><div><small>${sm.saved < 0 ? "Faltou" : "Sobra"}</small><b class="${sm.saved < 0 ? "neg" : ""}">${brl(sm.saved)}</b></div></div>`
+    <div class="vdet"><p>${mLong(sm.ym)}${sm.fut || sm.curr ? " (previsão)" : ""}</p><div><small>Receitas</small><b class="pos">${brl(sm.R)}</b></div><div><small>Gastos</small><b>${brl(sm.g)}</b></div><div><small>${sm.saved < 0 ? "Faltou" : "Sobra"}</small><b class="${sm.saved < 0 ? "neg" : ""}">${brl(sm.saved)}</b></div>
+    ${sm.ym <= now ? `<label class="switch atip"><input type="checkbox" data-atip="${sm.ym}"${S.skip.includes(sm.ym) ? " checked" : ""}><span></span><div><b>Mês atípico</b><small>${S.skip.includes(sm.ym) ? "Não entra na média nem na previsão dos próximos meses" : "Marque se foi um mês fora do normal (festas, viagem, compras grandes)"}</small></div></label>` : ""}</div>`
     : empty("Sem dados em " + py, "Lance receitas e gastos para ver o gráfico.");
 
   // composição média
-  const base = M.hist.length ? M.hist : [M.cur], avg = f => sum(base, f) / base.length;
+  const base = M.hist.length ? M.hist : [M.cur], avg = f => sum(base, f) / base.length;   // sem meses normais: mostra o mês atual, sem projetar
   const comp = [["Contas fixas", avg(s => s.fix), "--fix"], ["Parcelas", avg(s => s.parc), "--parc"], ["Dia a dia", avg(s => s.var), "--var"]];
   const cT = sum(comp, c => c[1]), avgR = avg(s => s.R) || M.cur.R;
   $("comp").innerHTML = cT ? `<div style="padding:16px 16px 4px"><div class="stack">${comp.map(c => c[1] > 0 ? `<i style="flex:${c[1]};background:var(${c[2]})"></i>` : "").join("")}</div><div class="leg">${comp.map(c => `<span><i style="background:var(${c[2]})"></i>${c[0]}<b>${brl(c[1])}<small style="color:var(--mute);font-weight:500"> · ${avgR ? Math.round(c[1] / avgR * 100) + "% da receita" : Math.round(c[1] / cT * 100) + "%"}</small></b></span>`).join("")}</div></div>
-    <p class="note" style="padding-top:12px">Média por mês ${M.hist.length ? "dos últimos " + M.hist.length + (M.hist.length > 1 ? " meses" : " mês") : "do mês atual"}.</p>` : empty("Sem gastos ainda");
+    <p class="note" style="padding-top:12px">${M.hist.length ? "Média por mês dos últimos " + M.hist.length + (M.hist.length > 1 ? " meses" : " mês") : M.curAtip ? "Valores de " + mLong(M.now).toLowerCase() + " (mês atípico, não usado nas previsões)" : "Valores do mês atual"}.</p>` : empty("Sem gastos ainda");
 
   $("tips").innerHTML = tips(ap, M).map(t => `<div class="tip ${t[0]}"><div><b>${esc(t[1])}</b><p>${esc(t[2])}</p></div></div>`).join("");
 
@@ -569,6 +574,11 @@ $("add").onclick = () => view === "inv" ? openInv() : openSheet(view === "list" 
 $("q").oninput = () => render();
 $("filters").onclick = e => { const b = e.target.closest("[data-f]"); if (b) { filter = b.dataset.f; render(); } };
 $("chart").onclick = e => { const b = e.target.closest("[data-m]"); if (b) { selM = b.dataset.m; render(); } };
+$("chart").onchange = e => {
+  const t = e.target.closest("[data-atip]"); if (!t) return;
+  const ym = t.dataset.atip; S.skip = S.skip.filter(x => x !== ym); if (t.checked) S.skip.push(ym);
+  save(); toast(ymLabel(ym) + (t.checked ? " fora da média" : " volta para a média"));
+};
 $("seeAll").onclick = () => { filter = "all"; setView("list"); };
 $("cardsAdd").onclick = () => openCard();
 

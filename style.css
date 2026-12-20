@@ -331,3 +331,8 @@ dialog::backdrop { background: rgba(0,0,0,.42); }
 .krow small { color: var(--mute); font-size: 12.5px; }
 .krow strong { font-variant-numeric: tabular-nums; }
 .krow svg { width: 14px; height: 14px; color: var(--mute); }
+
+.switch.atip { grid-column: 1 / -1; background: none; border-radius: 0; padding: 12px 0 0; margin: 8px 0 0; border-top: 1px solid var(--line); }
+.switch.atip div { flex: 1; display: flex; flex-direction: column; }
+.switch.atip b { font-size: 14.5px; font-weight: 620; }
+.switch.atip small { font-size: 12.5px; color: var(--mute); }
