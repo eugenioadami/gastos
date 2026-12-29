@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "30";
+const VERSION = "31";
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
@@ -341,7 +341,7 @@ function entryRow(e, showDate) {
   }
   const p = e.p, x = p.it, where = p.card ? p.card.name : (CASH.find(c => c[0] === x.pay)?.[1] || "");
   const tag = e.v < 0 ? "estorno" : p.ben ? "benefício" : p.kind === "fix" ? "fixa" : p.n > 1 ? p.i + "/" + p.n : "";
-  return `<button class="row${p.ben ? " muted" : ""}" data-id="${esc(x.id)}">${catIco(x.cat)}<span class="mid"><b>${esc(x.desc || x.cat)}</b><small>${tag ? `<span class="tg">${tag}</span> ` : ""}${esc(where)}${x.ap ? " · Apple Pay" : ""}${dt}</small></span><strong${e.v < 0 ? ' class="pos"' : ""}>${brl(e.v)}</strong></button>`;
+  return `<button class="row${p.ben ? " muted" : ""}" data-id="${esc(x.id)}">${catIco(x.cat)}<span class="mid"><b>${esc(x.desc || x.cat)}</b><small>${tag ? `<span class="tg">${tag}</span> ` : ""}${esc(where)}${p.card && !p.ben ? " · vence " + ddmm(dueDate(p.card, p.ym)) : ""}${x.ap && !showDate ? " · Apple Pay" : ""}${dt}</small></span><strong${e.v < 0 ? ' class="pos"' : ""}>${brl(e.v)}</strong></button>`;
 }
 function dayLabel(d, short) {
   if (d === todayStr()) return "Hoje";
@@ -1725,7 +1725,7 @@ function paintAp() {
   $("apOut").innerHTML = `<p class="hint">Confira e toque em Adicionar. ${G.some(x => !apPay(x[0])) ? "Escolha o cartão marcado em laranja: só pergunto uma vez." : "Os cartões foram reconhecidos pelo nome."}${apR.bad ? " " + apR.bad + " linha(s) não puderam ser lidas." : ""}</p>` + G.map(([ck, L]) => {
     const p = apPay(ck), c = cardOf(p), off = p === "-";
     return `<section class="apg${p ? "" : " need"}"><header><span class="dotc">${ico("i-pay")}</span><span class="mid"><b>${esc(L[0][0].card || "Cartão não informado")}</b><small>${off ? "Não registrar" : p ? L.length + (L.length === 1 ? " compra" : " compras") + (c?.ben ? " · vale, não conta nos gastos" : "") : "Qual é este cartão no app?"}</small></span>${off || !p ? "" : `<em>${brl(sum(L.filter(x => apOn(x[0])), x => x[0].v))}</em>`}</header>
-      ${p && !apR.ed?.has(ck) ? `<div class="apto"><span>Lançar em <b>${esc(c?.name || (off ? "nenhum lugar" : CASH.find(x => x[0] === p)?.[1] || ""))}</b></span><button type="button" class="link" data-aped="${esc(ck)}">Trocar</button></div>` : `<label class="fld aps"><span>Lançar em</span>${apSel(ck, p)}</label>`}${off || !p ? "" : L.map(([r, k]) => apLine(r, k)).join("")}</section>`;
+      ${p && !apR.ed?.has(ck) ? `<div class="apto"><span>Lançar em <b>${esc(c?.name || (off ? "nenhum lugar" : CASH.find(x => x[0] === p)?.[1] || ""))}</b>${c && !c.ben ? `<small>fecha dia ${c.close} · vence dia ${c.due}</small>` : ""}</span><button type="button" class="link" data-aped="${esc(ck)}">Trocar</button></div>` : `<label class="fld aps"><span>Lançar em</span>${apSel(ck, p)}</label>`}${off || !p ? "" : L.map(([r, k]) => apLine(r, k)).join("")}</section>`;
   }).join("");
   $("apdlg").scrollTop = top;
   const n = apR.filter(apOn).length, wait = apR.some(r => !r.p), done = apR.some(r => r.p && r.p !== "-" && r.v > 0);
@@ -1734,7 +1734,7 @@ function paintAp() {
 }
 function apLine(r, k) {
   const no = !(r.v > 0) || r.typed, c = cardOf(r.p), on = apOn(r);
-  const st = r.dup ? "Parece o “" + (r.dup.desc || r.dup.cat) + "” de " + ddmm(r.dup.date) + " que já está no app" : r.rep ? "Repetida em poucos minutos: uma delas pode ter sido recusada. Marque se foram duas compras" : r.fx ? "Em moeda estrangeira (" + r.raw + "). Digite o valor em reais" : no ? "O banco não informou o valor. Digite para adicionar" : catFor(r.desc) + (c && !c.ben ? " · fatura de " + mLong(invRef(dueYM(c, r.date))).toLowerCase() : "");
+  const st = r.dup ? "Parece o “" + (r.dup.desc || r.dup.cat) + "” de " + ddmm(r.dup.date) + " que já está no app" : r.rep ? "Repetida em poucos minutos: uma delas pode ter sido recusada. Marque se foram duas compras" : r.fx ? "Em moeda estrangeira (" + r.raw + "). Digite o valor em reais" : no ? "O banco não informou o valor. Digite para adicionar" : catFor(r.desc) + (c && !c.ben ? " · paga em " + ddmm(dueDate(c, dueYM(c, r.date))) + " (fatura de " + mLong(invRef(dueYM(c, r.date))).toLowerCase() + ")" : "");
   return `<div class="il ck${on ? " ok" : " skip"}${r.dup || r.rep || no ? " ask" : ""}"><label class="ckb"><input type="checkbox" data-apk="${k}" aria-label="Adicionar ${esc(r.desc)}"${on ? " checked" : ""}${r.v > 0 ? "" : " disabled"}></label><span>${ddmm(r.date)}</span><b>${esc(r.desc)}</b><em>${r.v > 0 ? brl(r.v) : "—"}</em><small>${esc(st)}</small>${no ? `<input class="apv" data-apv="${k}" inputmode="decimal" placeholder="Valor em R$" aria-label="Valor de ${esc(r.desc)}" value="${r.v > 0 ? fmtC(Math.round(r.v * 100)) : ""}">` : ""}</div>`;
 }
 $("apOut").addEventListener("change", e => {
@@ -1755,7 +1755,7 @@ $("apBtn").onclick = () => {
   undoFn = () => { S.items = b.items; S.apSeen = b.seen; S.apLast = b.last; };
   $("apdlg").close();
   const other = add.map(r => { const c = cardOf(r.p); return c && !c.ben ? invRef(dueYM(c, r.date)) : r.date.slice(0, 7); }).filter(m => m > cur);
-  save(); toast(add.length ? add.length + (add.length === 1 ? " compra adicionada" : " compras adicionadas") + (other.length ? ", " + other.length + " em " + mLong(other.sort().pop()).toLowerCase() : "") : "Tudo em dia", !!add.length);
+  save(); toast(add.length ? add.length + (add.length === 1 ? " compra adicionada" : " compras adicionadas") + (other.length ? ", " + other.length + " na fatura de " + mLong(other.sort().pop()).toLowerCase() : "") : "Tudo em dia", !!add.length);
 };
 $("apPaste").onclick = async () => {
   let t;

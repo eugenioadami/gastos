@@ -502,3 +502,4 @@ button.vdet { width: 100%; text-align: left; font: inherit; color: inherit; back
 
 /* v30 */
 .apto { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 14px 4px; font-size: 14.5px; color: var(--ink2); } .apto .link { min-height: 44px; padding: 0 4px; }
+.apto small { display: block; font-size: 12.5px; color: var(--ink2); }
