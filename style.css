@@ -499,3 +499,6 @@ button.vdet { width: 100%; text-align: left; font: inherit; color: inherit; back
 .apfile:has(input:focus-visible) { outline: 3px solid var(--info); outline-offset: 2px; }
 #apIn .btn.ghost { background: var(--card); }
 #apTxt { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-height: 64px; }
+
+/* v30 */
+.apto { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 14px 4px; font-size: 14.5px; color: var(--ink2); } .apto .link { min-height: 44px; padding: 0 4px; }

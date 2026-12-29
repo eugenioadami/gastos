@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "29";
+const VERSION = "30";
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
@@ -1674,16 +1674,21 @@ function apParse(text) {
     const card = c.length > 3 ? c[c.length - 1] : "", shop = c.slice(2, c.length > 3 ? -1 : undefined).join(" ").trim();
     if (!c[1] && !shop && !card) { test++; continue; }         // automação rodada à mão, sem compra
     const fx = AP_FX.test(c[1]), v = fx ? NaN : Math.abs(parseAmt(c[1].replace(/[^\d.,-]/g, ""))), hm = c[0].match(/(\d{1,2}):(\d{2})/);
+    apName[nk(card)] = card;
     let key = [c[0], c[1], nk(shop), nk(card)].join("|"); seen[key] = (seen[key] || 0) + 1; if (seen[key] > 1) key += "#" + seen[key];
     rows.push({ date, min: hm ? +hm[1] * 60 + +hm[2] : null, v: v > 0 ? v : NaN, raw: c[1], fx, desc: shop || "Compra no Apple Pay", card, ck: nk(card), key });
   }
   return { rows, bad, test };
 }
 const apValid = p => p === "-" || !!cardOf(p) || CASH.some(c => c[0] === p);
+/* palavras que identificam o cartão: tira bandeira, categoria e números */
+const apWords = t => norm(t).split(/[^a-z0-9]+/).filter(w => w.length >= 2 && !/^\d+$/.test(w) && !/^(cartao|cartoes|card|credito|credit|virtual|visa|master|mastercard|elo|amex|gold|platinum|black|infinite|signature|classic|internacional|banco|conta|final|de|do|da|meu|refeicao|alimentacao|beneficio|vale)$/.test(w)).map(w => w === "nu" ? "nubank" : w);
+const apName = {};                                         // chave → nome como veio da Carteira
 function apPay(ck) {                                       // cartão da Carteira → cartão do app
   if (apValid(S.apMap[ck])) return S.apMap[ck];
-  const m = ck ? S.cards.filter(c => { const n = nk(c.name); return n.length >= 3 && (ck.includes(n) || n.includes(ck)); }) : [];
-  return m.length === 1 ? m[0].id : "";
+  const raw = apName[ck] || ck; if (!ck || /\bdebit/.test(norm(raw))) return "";                     // débito: pergunta uma vez se é a conta ou o cartão
+  const one = m => m.length === 1 ? m[0].id : "", w = apWords(raw);
+  return one(S.cards.filter(c => nk(c.name) === ck)) || one(S.cards.filter(c => { const n = apWords(c.name); return n.length && w.length && (n.every(x => w.includes(x)) || w.every(x => n.includes(x))); })) || one(S.cards.filter(c => apWords(c.name).some(x => x.length >= 3 && w.includes(x))));
 }
 const apSel = (ck, p) => `<select data-apc="${esc(ck)}" aria-label="Cartão no app">${p ? "" : '<option value="">Escolha o cartão</option>'}${S.cards.map(c => `<option value="${esc(c.id)}"${p === c.id ? " selected" : ""}>${esc(c.name)}${c.ben ? " (não conta)" : ""}</option>`).join("")}<option value="debito"${p === "debito" ? " selected" : ""}>Débito (sai da conta)</option><option value="-"${p === "-" ? " selected" : ""}>Não registrar</option></select>`;
 function openAp() {
@@ -1717,10 +1722,10 @@ function paintAp() {
   apMatch();
   const g = new Map(); apR.forEach((r, i) => (g.get(r.ck) || g.set(r.ck, []).get(r.ck)).push([r, i]));
   const rank = ck => { const p = apPay(ck); return p ? p === "-" ? 2 : 1 : 0; }, G = [...g.entries()].sort((a, b) => rank(a[0]) - rank(b[0])), top = $("apdlg").scrollTop;
-  $("apOut").innerHTML = `<p class="hint">Confira e toque em Adicionar. O app lembra o cartão nas próximas vezes.${apR.bad ? " " + apR.bad + " linha(s) não puderam ser lidas." : ""}</p>` + G.map(([ck, L]) => {
+  $("apOut").innerHTML = `<p class="hint">Confira e toque em Adicionar. ${G.some(x => !apPay(x[0])) ? "Escolha o cartão marcado em laranja: só pergunto uma vez." : "Os cartões foram reconhecidos pelo nome."}${apR.bad ? " " + apR.bad + " linha(s) não puderam ser lidas." : ""}</p>` + G.map(([ck, L]) => {
     const p = apPay(ck), c = cardOf(p), off = p === "-";
     return `<section class="apg${p ? "" : " need"}"><header><span class="dotc">${ico("i-pay")}</span><span class="mid"><b>${esc(L[0][0].card || "Cartão não informado")}</b><small>${off ? "Não registrar" : p ? L.length + (L.length === 1 ? " compra" : " compras") + (c?.ben ? " · vale, não conta nos gastos" : "") : "Qual é este cartão no app?"}</small></span>${off || !p ? "" : `<em>${brl(sum(L.filter(x => apOn(x[0])), x => x[0].v))}</em>`}</header>
-      <label class="fld aps"><span>Lançar em</span>${apSel(ck, p)}</label>${off || !p ? "" : L.map(([r, k]) => apLine(r, k)).join("")}</section>`;
+      ${p && !apR.ed?.has(ck) ? `<div class="apto"><span>Lançar em <b>${esc(c?.name || (off ? "nenhum lugar" : CASH.find(x => x[0] === p)?.[1] || ""))}</b></span><button type="button" class="link" data-aped="${esc(ck)}">Trocar</button></div>` : `<label class="fld aps"><span>Lançar em</span>${apSel(ck, p)}</label>`}${off || !p ? "" : L.map(([r, k]) => apLine(r, k)).join("")}</section>`;
   }).join("");
   $("apdlg").scrollTop = top;
   const n = apR.filter(apOn).length, wait = apR.some(r => !r.p), done = apR.some(r => r.p && r.p !== "-" && r.v > 0);
@@ -1734,12 +1739,13 @@ function apLine(r, k) {
 }
 $("apOut").addEventListener("change", e => {
   const t = e.target, d = t.dataset;
-  if (d.apc != null) { if (t.value) { S.apMap[d.apc] = t.value; save(); } }
+  if (d.apc != null) { if (t.value) { S.apMap[d.apc] = t.value; apR.ed?.delete(d.apc); save(); } }
   else if (d.apk != null) apR[+d.apk].on = t.checked;
   else if (d.apv != null) { const r = apR[+d.apv], v = parseAmt(t.value); r.v = v > 0 ? v : NaN; r.typed = true; r.on = v > 0 ? true : undefined; }
   else return;
   paintAp();
 });
+$("apOut").addEventListener("click", e => { const b = e.target.closest("[data-aped]"); if (b) { (apR.ed ||= new Set()).add(b.dataset.aped); paintAp(); $("apOut").querySelector(`[data-apc="${CSS.escape(b.dataset.aped)}"]`)?.focus({ preventScroll: true }); } });
 $("apBtn").onclick = () => {
   const add = apR.filter(apOn), now = Date.now(), b = { items: S.items.slice(), seen: S.apSeen, last: S.apLast };
   // sem cartão escolhido, sem valor ou "Não registrar": volta a aparecer na próxima vez
