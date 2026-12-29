@@ -15,9 +15,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
-<meta name="app-version" content="24">
-<link rel="stylesheet" href="style.css?v=24">
-<script src="rescue.js?v=24"></script>
+<meta name="app-version" content="25">
+<link rel="stylesheet" href="style.css?v=25">
+<script src="rescue.js?v=25"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -194,7 +194,7 @@
     <button class="row wipe" id="mWipe"><span>Apagar todos os lançamentos</span></button>
   </div>
   <input type="file" id="restoreFile" accept=".json,application/json" hidden>
-  <p class="hint center">Seus dados ficam só neste iPhone · versão 24</p>
+  <p class="hint center">Seus dados ficam só neste iPhone · versão 25</p>
   <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Fechar</button></div>
 </dialog>
 
@@ -290,8 +290,15 @@
     <div id="iCardWrap">
       <label class="fld"><span>Cartão</span><select id="i-card"></select></label>
       <label class="fld"><span>Em qual fatura lançar</span><select id="i-fat"></select></label>
+      <label class="fld"><span>Total da fatura no app do banco</span><input id="i-tot" inputmode="decimal" autocomplete="off" placeholder="Ex.: 1.234,56"></label>
+      <p class="hint" id="totHint"></p>
+    </div>
+    <div id="iMeWrap" hidden>
+      <label class="fld"><span>Seu nome no banco (para achar transferências entre suas contas)</span><input id="i-me" autocomplete="off" placeholder="Nome e sobrenome. Fica só neste aparelho"></label>
     </div>
     <p id="iprev" class="hint card"></p>
+    <div id="irec"></div>
+    <div id="iask"></div>
     <details id="idet" class="idet" hidden><summary id="isum"></summary><div id="ilines"></div></details>
     <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Cancelar</button><button type="submit" class="btn pri" id="ibtn" disabled>Importar</button></div>
   </form>
@@ -319,6 +326,6 @@
   <div class="sheet-acts"><button type="button" class="btn ghost" id="qno">Cancelar</button><button type="button" class="btn pri" id="qyes">Confirmar</button></div>
 </dialog>
 
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>

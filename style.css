@@ -400,3 +400,22 @@ button.vdet { width: 100%; text-align: left; font: inherit; color: inherit; back
 .mdlg .switch.atip { margin-top: 6px; }
 
 .fhead .fpay { width: 100%; margin-top: 10px; height: 42px; background: var(--ink); color: var(--bg); }
+
+/* importação: conferência com o banco */
+#totHint:empty { display: none; }
+#irec .mbox, #iask .mbox { margin: 0 0 14px; }
+.kv { display: flex; justify-content: space-between; gap: 12px; padding: 7px 14px; font-size: 14px; color: var(--ink2); }
+.kv b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kv.t { color: var(--ink); font-weight: 650; border-top: 1px solid var(--line); padding-top: 10px; }
+.kv.t:first-child { border-top: 0; }
+.kv.t b { font-weight: 700; }
+.kv.m { color: var(--mute); }
+.rst { margin: 8px 0 0; padding: 12px 14px; font-size: 14.5px; font-weight: 650; line-height: 1.4; }
+.rst.ok { background: var(--okbg); color: var(--ok); }
+.rst.bad { background: var(--badbg); color: var(--bad); }
+.rst.mid { background: var(--warnbg); color: var(--ink); }
+.rsn { margin: 0; padding: 10px 14px 4px; font-size: 13px; line-height: 1.45; color: var(--ink2); }
+.rec > .link { display: block; padding: 12px 14px; }
+.il select { grid-column: 2 / -1; justify-self: start; min-height: 36px; margin-top: 4px; padding: 4px 8px; font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+.il.ask small { color: var(--warn); }
+.il.ask b { white-space: normal; }
