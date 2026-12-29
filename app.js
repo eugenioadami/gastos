@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "25";
+const VERSION = "26";
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
   const n = +(sessionStorage.getItem("mg-reload") || 0);
@@ -83,6 +83,7 @@ function sanitize() {                                   // conserta registros in
     if (x.ov) { const o = {}; for (const [ym, e] of Object.entries(x.ov)) if (/^\d{4}-\d{2}$/.test(ym) && e && e.l) { const l = {}; for (const [k, v] of Object.entries(e.l)) if (isFinite(+v)) l[k] = +v; o[ym] = { imp: +e.imp || 0, l }; } x.ov = o; }
     return x;
   });
+  S.noK = (Array.isArray(S.noK) ? S.noK : []).filter(k => typeof k === "string");
   S.cards = (Array.isArray(S.cards) ? S.cards : []).filter(c => c && c.id).map(c => (c.close = Math.min(31, Math.max(1, +c.close || 1)), c.due = Math.min(31, Math.max(1, +c.due || 10)), c.name ||= "Cartão", c));
   if (!S.paid || typeof S.paid !== "object") S.paid = {};
   S.invs = (S.invs || []).filter(v => v && v.id).map(v => (v.bal = Number(v.bal) || 0, v.rate = Number(v.rate) || 0, v.mon = Number(v.mon) || 0, v));
@@ -1281,7 +1282,7 @@ function classConta(valid) {
   const inP = () => S.incomes.filter(x => !x.rec && !used.has(x.id)), outP = () => S.items.filter(x => !x.rec && !cardOf(x.pay) && !used.has(x.id));
   for (const l of L) {
     const f = l.r.force, n = norm(l.r.desc);
-    if (f === "skip") { put(l, "Não conta (você escolheu)", "skip", "own"); continue; }
+    if (f === "skip" || !f && imp.noK?.has(l.key)) { put(l, "Não entra (você desmarcou)", "skip", "off"); continue; }
     const xi = l.v > 0 ? exact(inP(), l, l.amt) : null, xo = exact(outP(), l, -l.v);
     if (!f && (xi || xo)) { used.add((xi || xo).id); put(l, "Já está no app", "dup", "dup"); continue; }
     if (f) continue;
@@ -1345,13 +1346,14 @@ function applyImp(L, stamp, drop, due) {
 }
 
 /* ---------- prévia e conferência com o banco ---------- */
-const OPTS = { card: [["buy", "Compra"], ["refund", "Estorno"], ["skip", "Não contar"]], conta: [["out", "Gasto"], ["in", "Receita"], ["refund", "Reembolso"], ["skip", "Não contar"]] };
-const lineHtml = (l, i) => `<div class="il ${l.cls}${l.ask ? " ask" : ""}"><span>${ddmm(l.r.date)}</span><b>${esc(l.r.desc || "(sem descrição)")}</b><em>${brl(l.v)}</em><small>${esc(l.st)}</small>
-  <select data-l="${i}" aria-label="Como tratar este lançamento"><option value="">${l.ask ? "Está certo" : "Automático"}</option>${OPTS[impMode].map(([v, t]) => `<option value="${v}"${l.r.force === v ? " selected" : ""}>${t}</option>`).join("")}</select></div>`;
+const OPTS = { card: [["buy", "Compra"], ["refund", "Estorno"], ["skip", "Não contar"]], conta: [["out", "Gasto"], ["in", "Receita"], ["refund", "Reembolso"]] };
+const inApp = l => l.b === "dup" && !l.ask;                                   // já lançado antes: não há o que escolher
+const lineHtml = (l, i) => `<div class="il ${l.cls}${l.ask ? " ask" : ""}${impMode === "conta" ? " ck" : ""}">${impMode === "conta" ? `<label class="ckb"><input type="checkbox" data-c="${i}" aria-label="Contar ${esc(l.r.desc || "este lançamento")}"${l.cls !== "skip" ? " checked" : ""}${inApp(l) ? " disabled" : ""}></label>` : ""}<span>${ddmm(l.r.date)}</span><b>${esc(l.r.desc || "(sem descrição)")}</b><em>${brl(l.v)}</em><small>${esc(l.st)}</small>
+  ${impMode === "conta" && (l.cls === "skip" || inApp(l)) ? "" : `<select data-l="${i}" aria-label="Como tratar este lançamento"><option value="">${l.ask ? "Está certo" : "Automático"}</option>${OPTS[impMode].map(([v, t]) => `<option value="${v}"${l.r.force === v ? " selected" : ""}>${t}</option>`).join("")}</select>`}</div>`;
 const kv = (a, b, cls = "") => `<div class="kv ${cls}"><span>${a}</span><b>${b}</b></div>`;
 function preview() {
   const card = $("i-card").value, inv = $("i-fat").value, c = cardOf(card), isC = impMode === "card";
-  imp.drop ||= new Set();
+  imp.drop ||= new Set(); imp.noK ||= new Set(S.noK || []);
   const valid = imp.filter(r => r.date && isFinite(r.amount) && r.amount !== 0), bad = imp.filter(r => !valid.includes(r) && !(r.amount === 0 && r.date));
   const L = imp.L = isC ? classCard(valid, card, inv) : classConta(valid);
   const asks = L.filter(l => l.ask), notes = [];
@@ -1363,8 +1365,11 @@ function preview() {
   $("irec").innerHTML = !L.length ? "" : isC ? recCard(L, c, inv) : recConta(L);
   $("iask").innerHTML = asks.length ? `<p class="mh">Confirme ${asks.length} lançamento${asks.length > 1 ? "s" : ""}</p><div class="mbox">${asks.map(l => lineHtml(l, L.indexOf(l))).join("")}</div>` : "";
   $("idet").hidden = !L.length;
-  $("isum").textContent = "Ver e ajustar as " + L.length + " linhas do arquivo";
-  $("ilines").innerHTML = L.map(lineHtml).join("");
+  const nOn = L.filter(l => l.cls !== "skip").length, top = $("idlg").scrollTop;
+  $("isum").textContent = isC ? "Ver e ajustar as " + L.length + " linhas do arquivo" : "Escolha o que entra: " + nOn + " de " + L.length + " marcadas";
+  $("idet").classList.toggle("pick", !isC); if (!isC && !imp.opened) { imp.opened = true; $("idet").open = true; }
+  $("ilines").innerHTML = (isC ? "" : `<div class="ckall"><button type="button" class="link" data-all="off">Desmarcar todas</button><button type="button" class="link" data-all="auto">Voltar ao automático</button></div>`) + L.map(lineHtml).join("");
+  $("idlg").scrollTop = top;
   $("ibtn").disabled = !L.some(l => l.op) && !imp.drop.size;
 }
 function recCard(L, c, inv) {
@@ -1398,8 +1403,8 @@ function balCheck() {
 function recConta(L) {
   const T = b => sum(L.filter(l => l.b === b), l => l.v), side = (s, b) => sum(L.filter(l => (s > 0 ? l.v > 0 : l.v < 0) && (!b || l.b === b)), l => l.amt);
   const row = (t, v, cls) => v >= .01 ? kv(t, brl(v), cls) : "";
-  let h = kv("Entrou na conta", brl(side(1)), "t") + row("Receitas novas", side(1, "in")) + row("Receitas fixas já cadastradas", side(1, "rec")) + row("Reembolsos (abatem gastos)", side(1, "ref")) + row("Resgates (não contam)", side(1, "inv"), "m") + row("Entre suas contas ou não contam", side(1, "own"), "m") + row("Já estavam no app", side(1, "dup"), "m") +
-    kv("Saiu da conta", brl(side(-1)), "t") + row("Gastos novos", side(-1, "out")) + row("Contas fixas já cadastradas", side(-1, "rec")) + row("Pagamento de cartão (não conta de novo)", side(-1, "bill"), "m") + row("Guardado ou aplicado (não conta)", side(-1, "inv"), "m") + row("Entre suas contas ou não contam", side(-1, "own"), "m") + row("Já estavam no app", side(-1, "dup"), "m");
+  let h = kv("Entrou na conta", brl(side(1)), "t") + row("Receitas novas", side(1, "in")) + row("Receitas fixas já cadastradas", side(1, "rec")) + row("Reembolsos (abatem gastos)", side(1, "ref")) + row("Resgates (não contam)", side(1, "inv"), "m") + row("Entre suas contas (não contam)", side(1, "own"), "m") + row("Desmarcadas por você", side(1, "off"), "m") + row("Já estavam no app", side(1, "dup"), "m") +
+    kv("Saiu da conta", brl(side(-1)), "t") + row("Gastos novos", side(-1, "out")) + row("Contas fixas já cadastradas", side(-1, "rec")) + row("Pagamento de cartão (não conta de novo)", side(-1, "bill"), "m") + row("Guardado ou aplicado (não conta)", side(-1, "inv"), "m") + row("Entre suas contas (não contam)", side(-1, "own"), "m") + row("Desmarcadas por você", side(-1, "off"), "m") + row("Já estavam no app", side(-1, "dup"), "m");
   const E = side(1), X = side(-1), B = balCheck();
   let st;
   if (imp.s0 != null && imp.s1 != null) {
@@ -1469,9 +1474,22 @@ $("i-fat").onchange = () => { imp.det = null; if (imp.length) { imp.drop = new S
 $("i-tot").oninput = () => { $("totHint").textContent = ""; if (imp.length) preview(); };
 $("i-me").onchange = () => { S.me = $("i-me").value.trim(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (imp.length) preview(); };
 $("idlg").addEventListener("change", e => {
-  const l = e.target.closest("[data-l]"), x = e.target.closest("[data-x]");
+  const l = e.target.closest("[data-l]"), x = e.target.closest("[data-x]"), c = e.target.closest("[data-c]");
+  if (c) {                                               // marcar: volta ao automático; se o automático era não contar, entra como gasto ou receita
+    const i = +c.dataset.c, want = c.checked, r = imp.L[i].r;
+    imp.noK.delete(imp.L[i].key); delete r.force; preview();
+    if ((imp.L[i].cls !== "skip") !== want) { r.force = want ? (imp.L[i].v < 0 ? "out" : "in") : "skip"; preview(); }
+    $("ilines").querySelector(`[data-c="${i}"]`)?.focus({ preventScroll: true });
+    return;
+  }
   if (l) { const r = imp.L[+l.dataset.l].r; if (l.value) r.force = l.value; else delete r.force; preview(); }
   else if (x && x.value) { imp.drop.add(x.dataset.x); preview(); }
+});
+$("ilines").addEventListener("click", e => {
+  const b = e.target.closest("[data-all]"); if (!b) return;
+  imp.noK = new Set();
+  for (const l of imp.L) if (b.dataset.all === "auto") delete l.r.force; else if (!inApp(l)) l.r.force = "skip";
+  preview();
 });
 $("irec").addEventListener("click", e => { if (e.target.closest("[data-undrop]")) { imp.drop = new Set(); preview(); } });
 $("iform").onsubmit = e => {
@@ -1481,11 +1499,13 @@ $("iform").onsubmit = e => {
   const bI = S.items, bR = S.incomes, prevCur = cur, prevFilter = filter, now = Date.now();
   const r = applyImp(L, now, imp.drop, inv);
   S.items = r.items; S.incomes = r.incomes;
+  const bN = S.noK;
+  if (!isC) { const n = new Set(S.noK || []); for (const l of L) l.b === "off" ? n.add(l.key) : n.delete(l.key); S.noK = [...n].slice(-3000); }   // lembra o que foi desmarcado
   const news = L.filter(l => l.op && (l.op.t === "new" || l.op.t === "inc")).length, np = L.filter(l => l.cls === "parc").length;
   const last = L.map(l => l.r.date).sort().pop();
   if (isC && c && !c.ben) { cur = invRef(inv || dueYM(c, last)); if (inv) { filter = "f:" + c.id; setView("list"); } }
   else if (last) cur = last.slice(0, 7);
-  undoFn = () => { S.items = bI; S.incomes = bR; cur = prevCur; filter = prevFilter; };
+  undoFn = () => { S.items = bI; S.incomes = bR; S.noK = bN; cur = prevCur; filter = prevFilter; };
   $("idlg").close(); save();
   toast(news + " lançamento" + (news === 1 ? "" : "s") + " importado" + (news === 1 ? "" : "s") + (np ? ", " + np + " parcelado" + (np === 1 ? "" : "s") : ""), true);
 };

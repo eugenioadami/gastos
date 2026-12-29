@@ -419,3 +419,12 @@ button.vdet { width: 100%; text-align: left; font: inherit; color: inherit; back
 .il select { grid-column: 2 / -1; justify-self: start; min-height: 36px; margin-top: 4px; padding: 4px 8px; font-size: 16px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
 .il.ask small { color: var(--warn); }
 .il.ask b { white-space: normal; }
+
+/* extrato: caixa de marcar em cada transação */
+.idet.pick #ilines { max-height: none; }
+.ckall { display: flex; justify-content: space-between; gap: 12px; padding: 4px 14px; border-bottom: 1px solid var(--line); }
+.ckall .link { min-height: 44px; font-size: 14px; }
+.il.ck { grid-template-columns: 36px 40px 1fr auto; align-items: start; padding-left: 6px; }
+.il.ck small, .il.ck select { grid-column: 3 / -1; }
+.ckb { grid-row: 1 / span 3; display: grid; place-items: center; width: 36px; min-height: 44px; margin-top: -8px; cursor: pointer; }
+.ckb input { width: 22px; height: 22px; margin: 0; accent-color: var(--info); }

@@ -1,7 +1,7 @@
 // Guarda os arquivos do app no aparelho para funcionar sem internet.
 // Nenhum dado seu passa por aqui: os gastos ficam no armazenamento local.
-const V = "meus-gastos-v25.0";
-const FILES = ["./", "index.html", "style.css?v=25", "app.js?v=25", "rescue.js?v=25", "manifest.webmanifest", "icon-180.png", "icon-512.png", "lib/pdf.min.mjs", "lib/pdf.worker.min.mjs"];
+const V = "meus-gastos-v26.0";
+const FILES = ["./", "index.html", "style.css?v=26", "app.js?v=26", "rescue.js?v=26", "manifest.webmanifest", "icon-180.png", "icon-512.png", "lib/pdf.min.mjs", "lib/pdf.worker.min.mjs"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim()));
