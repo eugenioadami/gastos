@@ -3,7 +3,8 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "27";
+const VERSION = "28";
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
   const n = +(sessionStorage.getItem("mg-reload") || 0);
@@ -83,6 +84,8 @@ function sanitize() {                                   // conserta registros in
     if (x.ov) { const o = {}; for (const [ym, e] of Object.entries(x.ov)) if (/^\d{4}-\d{2}$/.test(ym) && e && e.l) { const l = {}; for (const [k, v] of Object.entries(e.l)) if (isFinite(+v)) l[k] = +v; o[ym] = { imp: +e.imp || 0, l }; } x.ov = o; }
     return x;
   });
+  S.apSeen = (Array.isArray(S.apSeen) ? S.apSeen : []).filter(k => typeof k === "string");
+  if (!S.apMap || typeof S.apMap !== "object" || Array.isArray(S.apMap)) S.apMap = {};
   S.noK = (Array.isArray(S.noK) ? S.noK : []).filter(k => typeof k === "string");
   S.cards = (Array.isArray(S.cards) ? S.cards : []).filter(c => c && c.id).map(c => (c.close = Math.min(31, Math.max(1, +c.close || 1)), c.due = Math.min(31, Math.max(1, +c.due || 10)), c.name ||= "Cartão", c));
   if (!S.paid || typeof S.paid !== "object") S.paid = {};
@@ -243,6 +246,8 @@ function renderHome(ap, M) {
   $("cards").innerHTML = S.cards.map((c, i) => cardTile(c, i, ap, today)).join("") +
     `<button class="ccard add" data-editcard="">${ico("i-plus")}Adicionar cartão</button>`;
 
+  const apOk = !!S.apLast, strip = $("apStrip"); strip.hidden = !apOk && !IOS;
+  strip.innerHTML = `<span class="apic">${ico("i-pay")}</span><span class="mid"><b>${apOk ? "Compras do Apple Pay" : "Ligar o Apple Pay"}</b><small>${apOk ? "Trazer as novas · última vez " + dayLabel(dayOf(S.apLast), true).toLowerCase() : "Suas compras separadas por cartão"}</small></span>${ico("i-chev")}`;
   // categorias
   const rows = Object.entries(s.cats).filter(c => c[1] > 0).sort((a, b) => b[1] - a[1]);
   $("cats").innerHTML = rows.length ? rows.slice(0, 6).map(([c, v]) => catRow(c, v, s.G || 1)).join("") +
@@ -336,7 +341,7 @@ function entryRow(e, showDate) {
   }
   const p = e.p, x = p.it, where = p.card ? p.card.name : (CASH.find(c => c[0] === x.pay)?.[1] || "");
   const tag = e.v < 0 ? "estorno" : p.ben ? "benefício" : p.kind === "fix" ? "fixa" : p.n > 1 ? p.i + "/" + p.n : "";
-  return `<button class="row${p.ben ? " muted" : ""}" data-id="${esc(x.id)}">${catIco(x.cat)}<span class="mid"><b>${esc(x.desc || x.cat)}</b><small>${tag ? `<span class="tg">${tag}</span> ` : ""}${esc(where)}${dt}</small></span><strong${e.v < 0 ? ' class="pos"' : ""}>${brl(e.v)}</strong></button>`;
+  return `<button class="row${p.ben ? " muted" : ""}" data-id="${esc(x.id)}">${catIco(x.cat)}<span class="mid"><b>${esc(x.desc || x.cat)}</b><small>${tag ? `<span class="tg">${tag}</span> ` : ""}${esc(where)}${x.ap ? " · Apple Pay" : ""}${dt}</small></span><strong${e.v < 0 ? ' class="pos"' : ""}>${brl(e.v)}</strong></button>`;
 }
 function dayLabel(d, short) {
   if (d === todayStr()) return "Hoje";
@@ -947,7 +952,6 @@ $("setdlg").addEventListener("click", e => {
   if (q("[data-new]")) { $("setdlg").close(); return openSheet("r"); }
   if (q("[data-newfix]")) { $("setdlg").close(); return openSheet("g", null, { rec: true }); }
 });
-$("mHelp").onclick = () => { $("setdlg").close(); openD("hdlg"); };
 
 /* ---------- backup ---------- */
 $("mExport").onclick = async () => {
@@ -1365,6 +1369,9 @@ function classCard(valid, card, inv) {
       const old = S.items.filter(x => !used.has(x.id) && x.pay === l.pay && (!x.n || x.n === 1) && !x.rec && cent(x.amount, l.amt) && (o => o && o.n === pc.n && nk(o.base) === nk(pc.base))(splitParc(x.desc || "")));
       old.forEach(x => used.add(x.id));
       const lab = "Parcela " + pc.i + "/" + pc.n, h = hit || like;
+      // compra parcelada que o Apple Pay anotou pelo valor cheio: vira a mesma compra em n vezes
+      const apx = h ? null : pool(l).filter(x => x.ap && (x.n || 1) === 1 && Math.abs(x.amount - l.amt * pc.n) <= pc.n * .01 + .001 && (shareWord(x.desc, pc.base) || days(x.date, r.date) <= 3)).sort((a, b) => days(a.date, r.date) - days(b.date, r.date))[0];
+      if (apx) { used.add(apx.id); put(l, lab + ": é a compra “" + (apx.desc || apx.cat) + "” do Apple Pay, agora em " + pc.n + "x", "dup", { t: "parc", id: apx.id, start, i: pc.i, v: l.amt, n: pc.n, rm: old.map(x => x.id) }, !shareWord(apx.desc, pc.base)); continue; }
       if (h) { used.add(h.id); put(l, lab + ": compra já está no app" + (like ? " como “" + (h.desc || h.cat) + "”?" : st(h) !== start ? " (mês corrigido)" : ""), "dup", { t: "parc", id: h.id, start, i: pc.i, v: l.amt, rm: old.map(x => x.id) }, !!like); continue; }
       put(l, lab + " → compra de " + pc.n + "x de " + brl(l.amt) + (pc.n > pc.i ? " (faltam " + (pc.n - pc.i) + ")" : " (última)"), "parc", { t: "new", rm: old.map(x => x.id), it: { amount: Math.round(l.amt * pc.n * 100) / 100, desc: pc.base, n: pc.n, inv: start, pv: { [pc.i]: l.amt }, cat: old[0]?.cat } });
       continue;
@@ -1384,7 +1391,8 @@ function classCard(valid, card, inv) {
   for (const l of todo) {
     if (l.op) continue;
     const x = l.r.force ? null : pool(l).filter(x => (x.n || 1) === 1 && cent(x.amount, l.v) && days(x.date, l.r.date) <= 3 && (!x.imp || x.ap || x.date === l.r.date && shareWord(x.desc, l.r.desc))).sort((a, b) => days(a.date, l.r.date) - days(b.date, l.r.date))[0];
-    if (x) { used.add(x.id); put(l, "Parece o “" + (x.desc || x.cat) + "” de " + ddmm(x.date) + " que já está no app", "dup", { t: "keep", id: x.id, inv: l.pay === card ? inv : "" }, true); continue; }
+    const sure = x?.ap && (x.date === l.r.date || shareWord(x.desc, l.r.desc));      // veio do Apple Pay com o mesmo valor: é a mesma compra
+    if (x) { used.add(x.id); put(l, sure ? "Já veio pelo Apple Pay (" + ddmm(x.date) + ")" : "Parece o “" + (x.desc || x.cat) + "” de " + ddmm(x.date) + " que já está no app", "dup", { t: "keep", id: x.id, inv: l.pay === card ? inv : "" }, !sure); continue; }
     const ben = cardOf(l.pay)?.ben;
     put(l, ben ? "Benefício (não conta)" : l.v < 0 ? "Estorno: abate da fatura" : "Compra à vista", ben ? "skip" : l.v < 0 ? "in" : "ok", { t: "new", it: { amount: l.v, desc: l.r.desc, n: 1, inv: credit && l.pay === card && inv ? inv : undefined } });
   }
@@ -1435,7 +1443,7 @@ function classConta(valid) {
   for (const l of L) {
     if (l.st) continue;
     const f = l.r.force, refund = f === "refund" || !f && l.v > 0 && REFUND.test(l.r.desc), inc = f === "in" || !f && l.v > 0 && !refund;
-    const P = f ? [] : (inc ? inP() : outP()).filter(x => cent(x.amount, inc ? l.amt : -l.v) && days(x.date, l.r.date) <= 3 && (!x.imp || x.date === l.r.date && shareWord(x.desc, l.cd)));
+    const P = f ? [] : (inc ? inP() : outP()).filter(x => cent(x.amount, inc ? l.amt : -l.v) && days(x.date, l.r.date) <= 3 && (!x.imp || x.ap || x.date === l.r.date && shareWord(x.desc, l.cd)));
     if (P[0]) { used.add(P[0].id); put(l, "Parece o “" + (P[0].desc || P[0].cat || "Receita") + "” de " + ddmm(P[0].date) + " que já está no app", "dup", "dup", { t: "keep", id: P[0].id }, true); continue; }
     if (inc) { put(l, "Receita", "in", "in", { t: "inc", it: { amount: l.amt, desc: l.cd } }); continue; }
     const pay = /\bpix\b/i.test(l.r.desc) ? "pix" : /saque/i.test(l.r.desc) ? "dinheiro" : "debito", v = refund ? -l.amt : l.amt;
@@ -1462,7 +1470,7 @@ function applyImp(L, stamp, drop, due) {
     if (o.t === "new") { const it = { id: uid(), cat: catFor(o.it.desc), pay: l.pay, ...JSON.parse(JSON.stringify(o.it)), date: l.r.date, ts: stamp, imp: stamp, k: l.key }; if (!it.cat) it.cat = catFor(it.desc); if (l.r.cardName != null) it.ap = 1; items.push(it); }
     else if (o.t === "inc") incomes.push({ id: uid(), ...o.it, date: l.r.date, rec: false, ts: stamp, imp: stamp, k: l.key });
     else if (o.t === "keep" && x) { x.k ||= l.key; if (o.inv) x.inv = o.inv; }
-    else if (o.t === "parc" && x) { x.inv = o.start; (x.pv ||= {})[o.i] = o.v; }
+    else if (o.t === "parc" && x) { if (o.n) x.n = o.n; x.inv = o.start; (x.pv ||= {})[o.i] = o.v; }
     else if ((o.t === "fix" || o.t === "incfix") && x) ov(x, o.ym, l.key, o.v);
   }
   for (const id of drop || []) { const x = items.find(y => y.id === id); if (x?.rec) ov(x, due, "x", 0); else rm.add(id); }
@@ -1526,7 +1534,7 @@ function recCard(L, c, inv) {
   const ok = Math.abs(D) < .01;
   h += `<p class="rst ${ok ? hasT ? "ok" : "mid" : "bad"}">${ok ? hasT ? "✓ Confere com o banco" : "Confere com as linhas do arquivo. Digite acima o total da fatura para confirmar com o banco." : !hasT ? "Diferença de " + brl(Math.abs(D)) + " em relação ao arquivo" : "Diferença de " + brl(Math.abs(D)) + (D < 0 ? ": o app fica com mais que o banco" : ": o app fica com menos que o banco")}</p>`;
   if (!ok && hasT && Math.abs(F) >= .01) h += `<p class="rsn">${brl(Math.abs(F))} ${F > 0 ? "estão no total do banco, mas não nas linhas lidas. Pode ser um lançamento não lido ou saldo da fatura anterior." : "a mais nas linhas lidas. Confira se alguma linha deveria ser “Não contar”."}</p>`;
-  if (extra.length) h += `<p class="rsn">Estão no app nesta fatura, mas não no arquivo:</p>` + extra.map(p => `<div class="il"><span>${ddmm(p.date)}</span><b>${esc(p.it.desc || p.it.cat)}${p.n > 1 ? " " + p.i + "/" + p.n : ""}</b><em>${brl(p.v)}</em><small>${p.kind === "fix" ? "Conta fixa" : p.n > 1 ? "Parcela" : p.it.imp ? "De outra importação" : "Lançado à mão"}</small><select data-x="${esc(p.it.id)}" aria-label="O que fazer"><option value="">Manter</option><option value="1">${p.kind === "fix" ? "Não veio neste mês" : p.n > 1 ? "Apagar a compra toda" : "Apagar do app"}</option></select></div>`).join("");
+  if (extra.length) h += `<p class="rsn">Estão no app nesta fatura, mas não no arquivo:</p>` + extra.map(p => `<div class="il"><span>${ddmm(p.date)}</span><b>${esc(p.it.desc || p.it.cat)}${p.n > 1 ? " " + p.i + "/" + p.n : ""}</b><em>${brl(p.v)}</em><small>${p.kind === "fix" ? "Conta fixa" : p.n > 1 ? "Parcela" : p.it.ap ? "Apple Pay: pode ter sido recusada" : p.it.imp ? "De outra importação" : "Lançado à mão"}</small><select data-x="${esc(p.it.id)}" aria-label="O que fazer"><option value="">Manter</option><option value="1">${p.kind === "fix" ? "Não veio neste mês" : p.n > 1 ? "Apagar a compra toda" : "Apagar do app"}</option></select></div>`).join("");
   if (imp.drop.size) h += `<button type="button" class="link" data-undrop>Desfazer as ${imp.drop.size} remoções escolhidas</button>`;
   return `<div class="mbox rec">${h}</div>`;
 }
@@ -1573,6 +1581,7 @@ $("i-file").onchange = async e => {
     } else {
       let text = await f.text();
       if (text.includes("\uFFFD")) { try { text = new TextDecoder("windows-1252").decode(await f.arrayBuffer()); } catch (er) {} }
+      if (!findHead(text.split(/\r?\n/).filter(l => l.trim())) && apParse(text).rows.length && !apParse(text).bad) { $("idlg").close(); clearImp(); openAp(); return apLoad(text); }
       imp = parseFile(text); mode = detectMode(text, f.name) || (imp.flow?.some(r => r.mark != null || isFinite(r.bal)) ? "conta" : null);
     }
   } catch (er) {
@@ -1651,6 +1660,114 @@ $("iform").onsubmit = e => {
   toast(news + " lançamento" + (news === 1 ? "" : "s") + " importado" + (news === 1 ? "" : "s") + (np ? ", " + np + " parcelado" + (np === 1 ? "" : "s") : ""), true);
 };
 
+/* ===================== Apple Pay (anotações do Atalhos) ===================== */
+const dayOf = t => { const d = new Date(t); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+const AP_FX = /US\$|\bUSD\b|\bEUR\b|€|£|\bGBP\b|\bARS\b/i;
+let apR = [];
+/* cada linha: data e hora;valor;estabelecimento;cartão */
+function apParse(text) {
+  const rows = [], seen = {}; let bad = 0;
+  for (const l of String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    if (!l.trim()) continue;
+    const c = l.split(";").map(x => x.replace(/\s+/g, " ").trim()), date = parseDate(c[0]) || lineDate(c[0], "")?.date || "";
+    if (c.length < 3 || !/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(date)) { bad++; continue; }
+    const card = c.length > 3 ? c[c.length - 1] : "", shop = c.slice(2, c.length > 3 ? -1 : undefined).join(" ").trim();
+    const fx = AP_FX.test(c[1]), v = fx ? NaN : Math.abs(parseAmt(c[1].replace(/[^\d.,-]/g, ""))), hm = c[0].match(/(\d{1,2}):(\d{2})/);
+    let key = [c[0], c[1], nk(shop), nk(card)].join("|"); seen[key] = (seen[key] || 0) + 1; if (seen[key] > 1) key += "#" + seen[key];
+    rows.push({ date, min: hm ? +hm[1] * 60 + +hm[2] : null, v: v > 0 ? v : NaN, raw: c[1], fx, desc: shop || "Compra no Apple Pay", card, ck: nk(card), key });
+  }
+  return { rows, bad };
+}
+const apValid = p => p === "-" || !!cardOf(p) || CASH.some(c => c[0] === p);
+function apPay(ck) {                                       // cartão da Carteira → cartão do app
+  if (apValid(S.apMap[ck])) return S.apMap[ck];
+  const m = ck ? S.cards.filter(c => { const n = nk(c.name); return n.length >= 3 && (ck.includes(n) || n.includes(ck)); }) : [];
+  return m.length === 1 ? m[0].id : "";
+}
+const apSel = (ck, p) => `<select data-apc="${esc(ck)}" aria-label="Cartão no app">${p ? "" : '<option value="">Escolha o cartão</option>'}${S.cards.map(c => `<option value="${esc(c.id)}"${p === c.id ? " selected" : ""}>${esc(c.name)}${c.ben ? " (não conta)" : ""}</option>`).join("")}<option value="debito"${p === "debito" ? " selected" : ""}>Débito (sai da conta)</option><option value="-"${p === "-" ? " selected" : ""}>Não registrar</option></select>`;
+function openAp() {
+  apR = []; $("apTxt").value = ""; $("apFile").value = ""; $("apMsg").textContent = ""; $("apIn").hidden = false; $("apOut").innerHTML = ""; $("apBtn").hidden = true;
+  openD("apdlg");
+}
+function apLoad(text) {
+  const say = t => { $("apMsg").textContent = t; };
+  if (!String(text || "").trim()) return say("Não há nada copiado. Rode o atalho “Atualizar Gastos” e tente de novo.");
+  const { rows, bad } = apParse(text), seen = new Set(S.apSeen);
+  if (!rows.length) return say("O que foi copiado não parece a lista do Apple Pay. Rode o atalho “Atualizar Gastos” e tente de novo.");
+  apR = rows.filter(r => !seen.has(r.key));
+  if (!apR.length) { S.apLast = Date.now(); save(); return say("Tudo em dia: nenhuma compra nova." + (bad ? " " + bad + " linha(s) não puderam ser lidas." : "")); }
+  // recusada e passada de novo: mesmo valor, loja e cartão em até 5 minutos
+  rows.forEach((r, i) => { r.rep = r.min != null && rows.slice(0, i).some(o => o.date === r.date && o.min != null && Math.abs(o.min - r.min) <= 5 && o.ck === r.ck && nk(o.desc) === nk(r.desc) && o.raw === r.raw); });
+  apR.bad = bad; $("apIn").hidden = true; paintAp();
+}
+/* já lançada à mão ou já importada da fatura */
+function apMatch() {
+  const used = new Set();
+  for (const r of apR) {
+    r.p = apPay(r.ck); r.dup = null;
+    if (!r.p || r.p === "-" || !(r.v > 0)) continue;
+    r.dup = S.items.find(x => !used.has(x.id) && !x.rec && !x.ap && x.pay === r.p && cent(x.amount, r.v) && (days(x.date, r.date) <= 1 || days(x.date, r.date) <= 3 && shareWord(x.desc, r.desc))) || null;
+    if (r.dup) used.add(r.dup.id);
+  }
+}
+const apOn = r => r.p && r.p !== "-" && r.v > 0 && (r.on ?? !(r.dup || r.rep));
+function paintAp() {
+  apMatch();
+  const g = new Map(); apR.forEach((r, i) => (g.get(r.ck) || g.set(r.ck, []).get(r.ck)).push([r, i]));
+  const rank = ck => { const p = apPay(ck); return p ? p === "-" ? 2 : 1 : 0; }, G = [...g.entries()].sort((a, b) => rank(a[0]) - rank(b[0])), top = $("apdlg").scrollTop;
+  $("apOut").innerHTML = `<p class="hint">Confira e toque em Adicionar. O app lembra o cartão nas próximas vezes.${apR.bad ? " " + apR.bad + " linha(s) não puderam ser lidas." : ""}</p>` + G.map(([ck, L]) => {
+    const p = apPay(ck), c = cardOf(p), off = p === "-";
+    return `<section class="apg${p ? "" : " need"}"><header><span class="dotc">${ico("i-pay")}</span><span class="mid"><b>${esc(L[0][0].card || "Cartão não informado")}</b><small>${off ? "Não registrar" : p ? L.length + (L.length === 1 ? " compra" : " compras") + (c?.ben ? " · vale, não conta nos gastos" : "") : "Qual é este cartão no app?"}</small></span>${off || !p ? "" : `<em>${brl(sum(L.filter(x => apOn(x[0])), x => x[0].v))}</em>`}</header>
+      <label class="fld aps"><span>Lançar em</span>${apSel(ck, p)}</label>${off || !p ? "" : L.map(([r, k]) => apLine(r, k)).join("")}</section>`;
+  }).join("");
+  $("apdlg").scrollTop = top;
+  const n = apR.filter(apOn).length, wait = apR.some(r => !r.p), done = apR.some(r => r.p && r.p !== "-" && r.v > 0);
+  $("apBtn").hidden = false; $("apBtn").disabled = !n && !done;
+  $("apBtn").textContent = n ? "Adicionar " + n + (n === 1 ? " compra" : " compras") : done ? "Concluir" : wait ? "Escolha o cartão" : "Nada a adicionar";
+}
+function apLine(r, k) {
+  const no = !(r.v > 0) || r.typed, c = cardOf(r.p), on = apOn(r);
+  const st = r.dup ? "Parece o “" + (r.dup.desc || r.dup.cat) + "” de " + ddmm(r.dup.date) + " que já está no app" : r.rep ? "Repetida em poucos minutos: uma delas pode ter sido recusada. Marque se foram duas compras" : r.fx ? "Em moeda estrangeira (" + r.raw + "). Digite o valor em reais" : no ? "O banco não informou o valor. Digite para adicionar" : catFor(r.desc) + (c && !c.ben ? " · fatura de " + mLong(invRef(dueYM(c, r.date))).toLowerCase() : "");
+  return `<div class="il ck${on ? " ok" : " skip"}${r.dup || r.rep || no ? " ask" : ""}"><label class="ckb"><input type="checkbox" data-apk="${k}" aria-label="Adicionar ${esc(r.desc)}"${on ? " checked" : ""}${r.v > 0 ? "" : " disabled"}></label><span>${ddmm(r.date)}</span><b>${esc(r.desc)}</b><em>${r.v > 0 ? brl(r.v) : "—"}</em><small>${esc(st)}</small>${no ? `<input class="apv" data-apv="${k}" inputmode="decimal" placeholder="Valor em R$" aria-label="Valor de ${esc(r.desc)}" value="${r.v > 0 ? fmtC(Math.round(r.v * 100)) : ""}">` : ""}</div>`;
+}
+$("apOut").addEventListener("change", e => {
+  const t = e.target, d = t.dataset;
+  if (d.apc != null) { if (t.value) { S.apMap[d.apc] = t.value; save(); } }
+  else if (d.apk != null) apR[+d.apk].on = t.checked;
+  else if (d.apv != null) { const r = apR[+d.apv], v = parseAmt(t.value); r.v = v > 0 ? v : NaN; r.typed = true; r.on = v > 0 ? true : undefined; }
+  else return;
+  paintAp();
+});
+$("apBtn").onclick = () => {
+  const add = apR.filter(apOn), now = Date.now(), b = { items: S.items.slice(), seen: S.apSeen, last: S.apLast };
+  // sem cartão escolhido, sem valor ou "Não registrar": volta a aparecer na próxima vez
+  const done = apR.filter(r => r.p && r.p !== "-" && r.v > 0).map(r => r.key);
+  for (const r of add) S.items.push({ id: uid(), amount: r.v, cat: catFor(r.desc), desc: r.desc, date: r.date, pay: r.p, n: 1, ts: now, imp: now, ap: 1, apk: r.key });
+  S.apSeen = [...S.apSeen, ...done].slice(-6000); S.apLast = now;
+  undoFn = () => { S.items = b.items; S.apSeen = b.seen; S.apLast = b.last; };
+  $("apdlg").close();
+  const other = add.map(r => { const c = cardOf(r.p); return c && !c.ben ? invRef(dueYM(c, r.date)) : r.date.slice(0, 7); }).filter(m => m > cur);
+  save(); toast(add.length ? add.length + (add.length === 1 ? " compra adicionada" : " compras adicionadas") + (other.length ? ", " + other.length + " em " + mLong(other.sort().pop()).toLowerCase() : "") : "Tudo em dia", !!add.length);
+};
+$("apPaste").onclick = async () => {
+  let t;
+  try { t = await navigator.clipboard.readText(); }
+  catch (e) { $("apMsg").textContent = "O iPhone não liberou a colagem. Toque de novo e confirme em Colar, ou use as outras formas abaixo."; return; }
+  apLoad(t);
+};
+$("apTxt").oninput = () => { if ($("apTxt").value.trim()) apLoad($("apTxt").value); };
+$("apFile").onchange = async e => { const f = e.target.files[0]; if (f) apLoad(await f.text()); };
+function openHelp() {
+  const ks = Object.keys(S.apMap).filter(k => k && apValid(S.apMap[k]));
+  $("apMaps").innerHTML = ks.length ? `<p class="glbl">Cartões já ligados</p><div class="group aplk">${ks.map(k => `<label class="fld aps"><span>${esc(k)}</span>${apSel(k, S.apMap[k])}</label>`).join("")}</div>` : "";
+  openD("hdlg"); $("hdlg").scrollTop = 0;
+}
+$("apMaps").addEventListener("change", e => { const d = e.target.dataset; if (d.apc != null && e.target.value) { S.apMap[d.apc] = e.target.value; save(); toast("Vale para as próximas compras"); } });
+$("apHelp").onclick = () => { $("apdlg").close(); openHelp(); };
+$("hGo").onclick = () => { $("hdlg").close(); openAp(); };
+$("mAp").onclick = () => { $("setdlg").close(); S.apLast ? openAp() : openHelp(); };
+$("apStrip").onclick = () => S.apLast ? openAp() : openHelp();
+
 /* ===================== importações feitas (para excluir de uma vez) ===================== */
 function impGroups() {
   const all = [...S.items.map(x => ({ x, inc: false })), ...S.incomes.map(x => ({ x, inc: true }))];
@@ -1682,7 +1799,8 @@ $("mWipe").onclick = () => {
   const bI = S.items.slice(), bR = S.incomes.slice();
   const n = S.items.filter(x => !x.rec).length + S.incomes.filter(x => !x.rec).length;
   S.items = S.items.filter(x => x.rec); S.incomes = S.incomes.filter(x => x.rec);
-  undoFn = () => { S.items = bI; S.incomes = bR; };
+  const bS = S.apSeen; S.apSeen = [];
+  undoFn = () => { S.items = bI; S.incomes = bR; S.apSeen = bS; };
   save(); wipeLbl(); toast(n + " lançamentos apagados", true);
 };
 $("mImps").onclick = () => { impArm = null; renderImps(); openD("impdlg"); };
@@ -1692,9 +1810,10 @@ $("impList").onclick = e => {
   if (impArm !== k) { impArm = k; return renderImps(); }   // primeiro toque pede confirmação
   const bI = JSON.parse(JSON.stringify(S.items)), bR = JSON.parse(JSON.stringify(S.incomes)), hit = x => String(x.imp || x.ts) === k;
   const n = S.items.filter(hit).length + S.incomes.filter(hit).length;
+  const bS = S.apSeen, gone = new Set(S.items.filter(x => hit(x) && x.apk).map(x => x.apk)); S.apSeen = bS.filter(q => !gone.has(q));   // compras do Apple Pay excluídas em lote podem ser trazidas de novo
   S.items = S.items.filter(x => !hit(x)); S.incomes = S.incomes.filter(x => !hit(x));
   for (const x of [...S.items, ...S.incomes]) if (x.ov) for (const ym of Object.keys(x.ov)) if (String(x.ov[ym].imp) === k) delete x.ov[ym];
-  impArm = null; undoFn = () => { S.items = bI; S.incomes = bR; };
+  impArm = null; undoFn = () => { S.items = bI; S.incomes = bR; S.apSeen = bS; };
   save(); renderImps(); toast(n + " lançamento" + (n > 1 ? "s" : "") + " da importação excluído" + (n > 1 ? "s" : ""), true);
 };
 

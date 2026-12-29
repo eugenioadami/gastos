@@ -15,9 +15,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
-<meta name="app-version" content="27">
-<link rel="stylesheet" href="style.css?v=27">
-<script src="rescue.js?v=27"></script>
+<meta name="app-version" content="28">
+<link rel="stylesheet" href="style.css?v=28">
+<script src="rescue.js?v=28"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -29,7 +29,7 @@
   <symbol id="i-plan" viewBox="0 0 24 24"><path d="M4 20V11M10 20V5M16 20v-7M2 20h20"/></symbol>
   <symbol id="i-inv" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-pay" viewBox="0 0 24 24"><path d="M5.5 5h13A2.5 2.5 0 0 1 21 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5v-9A2.5 2.5 0 0 1 5.5 5zM3 10h18M7 15h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
   <symbol id="i-in" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
@@ -66,6 +66,7 @@
 
     <div class="sec"><h2>Cartões</h2><button class="link" id="cardsAdd">Adicionar</button></div>
     <div class="rail" id="cards"></div>
+    <button class="apstrip" id="apStrip" hidden></button>
 
     <div class="sec"><h2>Para onde foi o dinheiro</h2></div>
     <div class="panel" id="cats"></div>
@@ -183,6 +184,7 @@
   <p class="glbl">Todo mês</p>
   <div class="group">
     <button class="row" id="mImport"><span>Importar fatura ou extrato</span><svg><use href="#i-chev"/></svg></button>
+    <button class="row" id="mAp"><span>Trazer compras do Apple Pay</span><svg><use href="#i-chev"/></svg></button>
     <button class="row" id="mImps"><span>Importações feitas (excluir)</span><svg><use href="#i-chev"/></svg></button>
   </div>
   <p class="glbl">Cartões</p>
@@ -191,13 +193,12 @@
   <div class="group" id="setRec"></div>
   <p class="glbl">Dados</p>
   <div class="group">
-    <button class="row" id="mHelp"><span>Registrar compras do Apple Pay</span><svg><use href="#i-chev"/></svg></button>
     <button class="row" id="mExport"><span>Fazer backup</span><small id="bkInfo"></small><svg><use href="#i-chev"/></svg></button>
     <button class="row" id="mRestore"><span>Restaurar backup</span><svg><use href="#i-chev"/></svg></button>
     <button class="row wipe" id="mWipe"><span>Apagar todos os lançamentos</span></button>
   </div>
   <input type="file" id="restoreFile" accept=".json,application/json" hidden>
-  <p class="hint center">Seus dados ficam só neste iPhone · versão 27</p>
+  <p class="hint center">Seus dados ficam só neste iPhone · versão 28</p>
   <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Fechar</button></div>
 </dialog>
 
@@ -321,18 +322,51 @@
   </form>
 </dialog>
 
-<!-- Ajuda Apple Pay -->
-<dialog id="hdlg" class="sheet">
+<!-- Apple Pay: trazer compras -->
+<dialog id="apdlg" class="sheet" aria-labelledby="apT">
   <div class="grab"></div>
-  <h3>Compras do Apple Pay</h3>
-  <ol class="steps">
-    <li>Abra o app <b>Atalhos</b> › <b>Automação</b> › <b>+</b> › <b>Transação</b>.</li>
-    <li>Escolha seus cartões (deixe de fora o vale alimentação/refeição se não quiser registrá-lo) e marque <b>Executar Imediatamente</b>.</li>
-    <li>Adicione a ação <b>Anexar ao Arquivo de Texto</b> com: <b>Data Atual</b>; <b>Valor</b>; <b>Estabelecimento</b>; <b>Cartão ou Passe</b>, separados por ponto e vírgula. Em Data Atual, escolha o formato <b>Curto</b>, sem hora.</li>
-    <li>Arquivo: <b>gastos-applepay.txt</b>.</li>
-    <li>De vez em quando: <b>Ajustes › Importar</b>, escolha o arquivo e a opção “Pela data da compra”. Repetidos são ignorados.</li>
-  </ol>
-  <div class="sheet-acts"><button type="button" class="btn pri" data-close>Entendi</button></div>
+  <h3 id="apT">Compras do Apple Pay</h3>
+  <div id="apIn">
+    <p class="hint">Rode antes o atalho <b>Atualizar Gastos</b>. Depois toque em Colar e, se o iPhone perguntar, em <b>Colar</b> de novo.</p>
+    <button type="button" class="btn pri wide" id="apPaste">Colar compras</button>
+    <p class="hint card" id="apMsg" role="status"></p>
+    <details class="idet"><summary>Não funcionou? Outras formas</summary><div class="bmb">
+      <label class="fld"><span>Cole aqui (segure o dedo no campo e toque em Colar)</span><textarea id="apTxt" rows="3" autocomplete="off" spellcheck="false"></textarea></label>
+      <label class="fld"><span>Ou escolha o arquivo gastos-applepay.txt</span><input type="file" id="apFile" accept=".txt,text/plain"></label>
+    </div></details>
+    <button type="button" class="link" id="apHelp">Como configurar no iPhone</button>
+  </div>
+  <div id="apOut"></div>
+  <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Fechar</button><button type="button" class="btn pri" id="apBtn" hidden>Adicionar</button></div>
+</dialog>
+
+<!-- Apple Pay: configurar -->
+<dialog id="hdlg" class="sheet" aria-labelledby="hT">
+  <div class="grab"></div>
+  <h3 id="hT">Ligar o Apple Pay</h3>
+  <p class="hint">Faça uma vez só, no app <b>Atalhos</b> do iPhone. As compras ficam num arquivo seu, na pasta do Atalhos, e este app não envia nada. Os nomes podem mudar um pouco conforme a versão do iOS.</p>
+  <div class="hcard"><h4><i>1</i>Anotar cada compra sozinho</h4>
+    <ol class="steps">
+      <li>Atalhos › <b>Automação</b> › <b>+</b> › <b>Transação</b> (em versões novas, <b>Carteira</b>).</li>
+      <li>Marque os cartões que quer registrar e <b>Executar Imediatamente</b>. Toque em Seguinte e em <b>Nova Automação em Branco</b>.</li>
+      <li>Adicione a ação <b>Texto</b> e monte uma linha só, com ponto e vírgula entre os campos:
+        <span class="fmt"><b>Data Atual</b>;<b>Valor</b>;<b>Estabelecimento</b>;<b>Cartão</b></span>
+        Data Atual fica com data e hora. Os outros três vêm da <b>Entrada do Atalho</b>: insira, toque nela e escolha o campo.</li>
+      <li>Adicione <b>Anexar ao Arquivo de Texto</b> com esse Texto, em uma nova linha. Nome do arquivo: <b>gastos-applepay.txt</b>.</li>
+    </ol></div>
+  <div class="hcard"><h4><i>2</i>Atalho para trazer ao app</h4>
+    <ol class="steps">
+      <li>Atalhos › <b>+</b>. Dê o nome <b>Atualizar Gastos</b>.</li>
+      <li><b>Obter Arquivo da Pasta</b>: gastos-applepay.txt, na mesma pasta em que ele foi salvo.</li>
+      <li><b>Obter Texto da Entrada</b> e depois <b>Copiar para a Área de Transferência</b>.</li>
+      <li><b>Abrir App</b> › Gastos. Se o Gastos não aparecer na lista, pule este passo e abra o app você mesmo.</li>
+      <li>Adicione o atalho à tela de início, ao lado do Gastos.</li>
+    </ol></div>
+  <div class="hcard"><h4><i>3</i>No dia a dia</h4>
+    <p class="hint">Toque em <b>Atualizar Gastos</b> e, aqui no app, em <b>Compras do Apple Pay</b>. Pode repetir quando quiser: o que já entrou não entra de novo.</p></div>
+  <p class="hint">Teste com uma compra pequena na maquininha. Rodar a automação à mão deixa os campos vazios. Compras com o cartão físico não passam pelo Apple Pay: elas chegam pela fatura.</p>
+  <div id="apMaps"></div>
+  <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Fechar</button><button type="button" class="btn pri" id="hGo">Já configurei</button></div>
 </dialog>
 
 <!-- Confirmação -->
@@ -343,6 +377,6 @@
   <div class="sheet-acts"><button type="button" class="btn ghost" id="qno">Cancelar</button><button type="button" class="btn pri" id="qyes">Confirmar</button></div>
 </dialog>
 
-<script src="app.js?v=27"></script>
+<script src="app.js?v=28"></script>
 </body>
 </html>
