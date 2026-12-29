@@ -15,9 +15,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
-<meta name="app-version" content="31">
-<link rel="stylesheet" href="style.css?v=31">
-<script src="rescue.js?v=31"></script>
+<meta name="app-version" content="32">
+<link rel="stylesheet" href="style.css?v=32">
+<script src="rescue.js?v=32"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -92,14 +92,14 @@
       <p class="legend"><span class="sw in"></span>Receitas <span class="sw out"></span>Gastos <span class="sw fc"></span>Previsão</p>
       <div id="chart"></div>
     </div>
-    <div class="sec"><h2>Para onde vai o dinheiro</h2></div>
+    <div class="sec"><h2>Contas fixas e parcelas dos próximos meses</h2></div>
+    <div class="panel" id="future"></div>
+    <div class="sec"><h2>Como seus gastos se dividem</h2></div>
     <div class="panel" id="comp"></div>
+    <div class="sec" id="ycatS"><h2>Onde você mais gasta no ano</h2></div>
+    <div class="panel" id="ycats"></div>
     <div class="sec"><h2>Sugestões para economizar</h2></div>
     <div id="tips"></div>
-    <div class="sec"><h2>Onde você mais gasta no ano</h2></div>
-    <div class="panel" id="ycats"></div>
-    <div class="sec"><h2>Já comprometido nos próximos meses</h2></div>
-    <div class="panel" id="future"></div>
   </section>
 
   <!-- ================= INVESTIR ================= -->
@@ -198,12 +198,12 @@
     <button class="row wipe" id="mWipe"><span>Apagar todos os lançamentos</span></button>
   </div>
   <input type="file" id="restoreFile" accept=".json,application/json" hidden>
-  <p class="hint center">Seus dados ficam só neste iPhone · versão 31</p>
+  <p class="hint center">Seus dados ficam só neste iPhone · versão 32</p>
   <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Fechar</button></div>
 </dialog>
 
 <!-- Detalhe do mês (Planejar) -->
-<dialog id="mdlg" class="sheet mdlg">
+<dialog id="mdlg" class="sheet mdlg" aria-label="Detalhe do mês">
   <div class="grab"></div>
   <div id="mbody"></div>
   <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Fechar</button><button type="button" class="btn pri" id="mlist">Ver lançamentos</button></div>
@@ -376,6 +376,6 @@
   <div class="sheet-acts"><button type="button" class="btn ghost" id="qno">Cancelar</button><button type="button" class="btn pri" id="qyes">Confirmar</button></div>
 </dialog>
 
-<script src="app.js?v=31"></script>
+<script src="app.js?v=32"></script>
 </body>
 </html>

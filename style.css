@@ -1,6 +1,6 @@
 /* ===== Meus gastos · v6 ===== */
 :root {
-  --bg: #f2f3f6; --card: #fff; --ink: #0f1115; --ink2: #3d4350; --mute: #7a8090; --line: #e6e8ec; --soft: #eef0f3;
+  --bg: #f2f3f6; --card: #fff; --ink: #0f1115; --ink2: #3d4350; --mute: #636977; --okt: #0e7a3a; --line: #e6e8ec; --soft: #eef0f3;
   --ok: #15a150; --okbg: #e6f6ec; --bad: #e5484d; --badbg: #fdecec; --warn: #d97706; --warnbg: #fff3dc; --info: #2f6bf6; --infobg: #e9f0ff;
   --brand: #ffd43b; --hero: #14171c;
   --fix: #7c5cff; --parc: #ff9f1a; --var: #2f7cf6;
@@ -9,7 +9,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0b0d10; --card: #16191e; --ink: #f3f4f6; --ink2: #c9ccd3; --mute: #8b909c; --line: #262b32; --soft: #1f242b;
+    --bg: #0b0d10; --card: #16191e; --ink: #f3f4f6; --ink2: #c9ccd3; --mute: #979ca8; --okt: #34c26b; --line: #262b32; --soft: #1f242b;
     --ok: #34c26b; --okbg: #10291a; --bad: #ff6369; --badbg: #2e1416; --warn: #f5a524; --warnbg: #2c2111; --info: #5b8cff; --infobg: #142243;
     --hero: #1b1f26; --sh: none;
   }
@@ -56,7 +56,7 @@ button.tile:active { transform: scale(.98); }
 .tile small { color: var(--mute); font-size: 13px; font-weight: 550; display: flex; align-items: center; justify-content: space-between; }
 .tile small svg { width: 16px; height: 16px; }
 .tile b { font-size: 21px; font-weight: 720; letter-spacing: -.02em; }
-.tile.in b { color: var(--ok); }
+.tile.in b { color: var(--okt); }
 .tile.wide { grid-column: 1 / -1; }
 .stack { display: flex; height: 10px; border-radius: 99px; overflow: hidden; gap: 2px; margin: 2px 0 12px; background: var(--soft); }
 .stack i { min-width: 4px; }
@@ -88,7 +88,7 @@ button.row:active { background: var(--soft); }
 .row.add { color: var(--info); font-weight: 600; min-height: 52px; }
 .row.add svg { color: var(--info) !important; width: 20px !important; height: 20px !important; }
 .tg { display: inline-block; font-size: 11.5px; font-weight: 600; color: var(--ink2); background: var(--soft); border-radius: 6px; padding: 0 6px; }
-.pos { color: var(--ok); } .neg { color: var(--bad); }
+.pos { color: var(--okt); } .neg { color: var(--bad); }
 .ci { width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); flex: none; }
 .ci.in { --c: var(--ok); }
 .ci.iv { --c: #0ea5a4; }
@@ -503,3 +503,17 @@ button.vdet { width: 100%; text-align: left; font: inherit; color: inherit; back
 /* v30 */
 .apto { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 14px 4px; font-size: 14.5px; color: var(--ink2); } .apto .link { min-height: 44px; padding: 0 4px; }
 .apto small { display: block; font-size: 12.5px; color: var(--ink2); }
+
+/* v32: planejar */
+.vb.now .bars .g { opacity: .55; }
+.vdet { grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); } .vdet b { white-space: nowrap; }
+.ctop { flex-wrap: wrap; }
+.trio b { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 350px) { .hero .big { font-size: 34px; } .trio.two b { font-size: 16px; } .crow em { min-width: 28px; } }
+.sheet-acts { bottom: calc(-10px - env(safe-area-inset-bottom)); padding-bottom: calc(16px + env(safe-area-inset-bottom)); margin-bottom: calc(-10px - env(safe-area-inset-bottom)); }
+.switch input:focus-visible + span { outline: 3px solid var(--info); outline-offset: 2px; }
+.yhow { margin: 12px -20px -18px; border-top: 1px solid rgba(255,255,255,.12); padding: 0 20px; }
+.yhow summary { list-style: none; display: flex; align-items: center; justify-content: space-between; min-height: 48px; font-weight: 620; font-size: 14.5px; cursor: pointer; }
+.yhow summary::-webkit-details-marker { display: none; } .yhow summary svg { width: 17px; height: 17px; opacity: .7; transition: transform .2s; } .yhow[open] summary svg { transform: rotate(90deg); }
+.yhow div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid rgba(255,255,255,.08); font-size: 14.5px; }
+.yhow div b { white-space: nowrap; font-variant-numeric: tabular-nums; } .yhow small { display: block; color: rgba(255,255,255,.62); font-size: 12.5px; } .yhow div:last-child { padding-bottom: 18px; }

@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "31";
+const VERSION = "32";
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
@@ -158,25 +158,27 @@ function stats(ym, ap) {
   return s;
 }
 
-/* Previsões: média dos últimos 6 meses com gastos; mês atual pelo ritmo de gastos */
+/* Previsões: média dos meses normais já fechados (até 6) que têm gastos do dia a dia.
+   Mês atual = o que já foi lançado + a média pelos dias que faltam. Sem nenhum mês normal fechado, os meses
+   seguintes ficam sem dia a dia (a tela avisa) e o mês atual usa o ritmo só a partir do dia 10, sem a maior compra. */
 function model(ap) {
   const now = NOW(), t = todayStr(), day = +t.slice(8, 10), D = dim(now);
   const hist = [];
   const atip = ym => S.skip.includes(ym);                // meses atípicos ficam fora das médias
-  for (let k = 1; k <= 6; k++) { const ym = addM(now, -k); if (atip(ym)) continue; const s = stats(ym, ap); if (s.G > 0) hist.push(s); }
+  for (let k = 1; k <= 6; k++) { const ym = addM(now, -k); if (atip(ym)) continue; const s = stats(ym, ap); if (s.ps.some(p => p.kind === "var")) hist.push(s); }
   const cur = stats(now, ap), avg = f => hist.length ? sum(hist, f) / hist.length : 0, curAtip = atip(now);
-  // dia a dia do mês (Pix e cartão) projetado pelo ritmo; nos primeiros dias usa a média
-  const avgVar0 = avg(s => s.var);
-  const estVar = day < 5 ? Math.max(cur.var, avgVar0) : Math.max(cur.var, cur.var / day * D);
+  const vs = s => s.ps.filter(p => p.kind === "var"), recN = new Set(S.items.filter(x => x.rec && x.desc).map(x => norm(x.desc)));   // o que virou conta fixa não conta também no dia a dia
+  const avgVar = Math.max(0, avg(s => sum(vs(s).filter(p => !recN.has(norm(p.it.desc))), p => p.v)));
+  const pace = hist.length ? avgVar : day >= 10 ? Math.max(0, cur.var - Math.max(0, ...vs(cur).map(p => p.v))) / day * D : 0;
+  const estVar = cur.var + pace * (D - day) / D;
   const curProj = cur.G - cur.var + estVar;
-  const avgVar = hist.length ? avgVar0 : curAtip ? 0 : estVar;
-  const avgG = hist.length ? avg(s => s.G) : curAtip ? 0 : curProj;
+  const avgG = avg(s => s.G);
   const gOf = (ym, s = stats(ym, ap)) => ym < now ? s.G : ym === now ? curProj : s.fix + s.parc + Math.max(s.var, avgVar);
-  return { now, cur, curProj, avgVar, avgG, hist, gOf, avg, curAtip, noAvg: !hist.length && curAtip };
+  return { now, cur, curProj, avgVar, avgG, hist, gOf, avg, curAtip, noAvg: !hist.length };
 }
 
 /* ===================== estado da tela ===================== */
-let cur = NOW(), py = +NOW().slice(0, 4), view = "home", undoFn = null, filter = "all", selM = null;
+let yOpen = false, cur = NOW(), py = +NOW().slice(0, 4), view = "home", undoFn = null, filter = "all", selM = null;
 const mLong = ym => MESES_L[+ym.slice(5, 7) - 1];
 const ico = id => `<svg><use href="#${id}"/></svg>`;
 const catIco = c => `<span class="ci" style="--c:${color(c)}"><svg><use href="#c-${esc(c)}"/></svg></span>`;
@@ -259,7 +261,7 @@ function renderHome(ap, M) {
   $("recent").innerHTML = es.length ? es.map(e => entryRow(e, true)).join("") : empty("Sem lançamentos", "Eles aparecem aqui assim que você lançar.");
 }
 function catRow(c, v, tot, extra = "") {
-  return `<div class="crow">${catIco(c)}<div class="cmid"><div class="ctop"><b>${esc(c)}</b><span>${brl(v)}</span></div><div class="bar"><i style="width:${Math.min(100, v / tot * 100)}%;background:${color(c)}"></i></div>${extra ? `<small>${extra}</small>` : ""}</div><em>${Math.round(v / tot * 100)}%</em></div>`;
+  return `<div class="crow">${catIco(c)}<div class="cmid"><div class="ctop"><b>${esc(c)}</b><span>${brl(v)}</span></div><div class="bar"><i style="width:${Math.max(0, Math.min(100, v / tot * 100))}%;background:${color(c)}"></i></div>${extra ? `<small>${extra}</small>` : ""}</div><em>${v > 0 ? Math.round(v / tot * 100) + "%" : "estorno"}</em></div>`;
 }
 function cardUsed(c, ap, today) {
   const o = openYM(c), prev = addM(o, -1);
@@ -441,19 +443,28 @@ function renderPlan(ap, M) {
   const savedSoFar = sum(months.filter(m => m.ym < now), m => m.saved);
   const curM = months.find(m => m.curr);
 
-  $("pHero").innerHTML = `<p class="hl">${py < nowY ? "Você guardou em " + py : "Previsão para guardar em " + py}</p>
+  const S3 = f => sum(months, m => m.s[f]), launched = S3("G"), est = totG - launched, open = py >= nowY, part = open && M.noAvg && months.some(m => m.fut);
+  const li = (a, v, sub) => `<div><span>${a}${sub ? `<small>${sub}</small>` : ""}</span><b>${v}</b></div>`, neg = v => (v > 0 ? "− " : v < 0 ? "+ " : "") + brl(Math.abs(v));
+  const noG = months.filter(m => m.ym < now && m.R > 0 && !m.s.ps.length).map(m => mLong(m.ym).toLowerCase()), leftM = months.filter(m => m.fut).length;
+  $("pHero").innerHTML = `<p class="hl">${!open ? "Você guardou em " + py : part ? "Sobra de " + py + " antes do dia a dia" : "Previsão para guardar em " + py}</p>
     <p class="big${totS < 0 ? " neg" : ""}">${brl(totS)}</p>
-    <p class="soft">${totR ? "É " + Math.round(totS / totR * 100) + "% de tudo que você recebe no ano. " : ""}${py >= nowY ? (M.noAvg ? "Calculado só com receitas, contas fixas e parcelas: ainda não há meses normais para tirar a média do dia a dia." : "Calculado com suas receitas, contas fixas, parcelas e a sua média de gastos.") : ""}</p>` +
-    (S.skip.length ? `<p class="soft">Fora da média (mês atípico): ${S.skip.slice().sort().map(ymLabel).join(", ")}.</p>` : "");
+    ${part ? `<p>Ainda faltam mercado, transporte, lazer e outras compras. <b>O valor vai diminuir</b> quando fechar um mês normal e o app tiver a sua média.</p>` : `<p class="soft">${totR ? "É " + Math.round(totS / totR * 100) + "% de tudo que você recebe no ano. " : ""}${open ? "Receitas menos contas fixas, parcelas e " + (M.noAvg ? "gastos do dia a dia." : "a média do dia a dia.") : ""}</p>`}
+    ${curM && now.slice(5) > "01" ? `<p class="soft">Até ${mLong(addM(now, -1)).toLowerCase()}: <b>${brl(savedSoFar)}</b> · ${leftM ? "Previsto daqui em diante" : "Previsto para " + mLong(now).toLowerCase()}: <b>${brl(totS - savedSoFar)}</b></p>` : ""}
+    ${noG.length ? `<p class="soft">Atenção: ${noG.join(", ")} ${noG.length > 1 ? "têm" : "tem"} receita, mas nenhum gasto lançado. Isso aumenta o valor.</p>` : ""}
+    ${S.skip.length ? `<p class="soft">Fora da média (mês atípico): ${S.skip.slice().sort().map(ymLabel).join(", ")}.</p>` : ""}
+    ${used.length ? `<details class="yhow"${yOpen ? " open" : ""}><summary>Ver como chegamos nesse valor${ico("i-chev")}</summary>
+      ${li("Receitas", "+ " + brl(totR), open ? "lançadas e fixas até dezembro" : "")}${li("Contas fixas", neg(S3("fix")))}${li("Parcelas", neg(S3("parc")))}${li("Dia a dia já lançado", neg(S3("var")))}
+      ${est >= .005 ? li("Dia a dia previsto", neg(est), M.hist.length ? "média de " + brl(M.avgVar) + " por mês, pelo tempo que falta" : "pelo ritmo de " + mLong(now).toLowerCase()) : part ? li("Dia a dia previsto", "—", "sem média ainda") : ""}
+      ${li("<strong>" + (totS < 0 ? "Falta" : part ? "Sobra, por enquanto" : "Sobra") + "</strong>", brl(totS))}</details>` : ""}`;
   const k = (l, v, sub) => `<div><small>${l}</small><b>${v}</b>${sub ? `<span>${sub}</span>` : ""}</div>`;
   $("pKpis").innerHTML = k("Recebe no ano", brl(totR), py >= nowY ? "inclui previstas" : "") + k("Gasta no ano", brl(totG), py >= nowY ? "inclui previsão" : "") +
-    k("Gasto médio por mês", M.noAvg ? "—" : brl(M.avgG), M.hist.length ? "últimos " + M.hist.length + (M.hist.length > 1 ? " meses" : " mês") : M.noAvg ? "começa no próximo mês" : "estimado pelo mês atual") +
-    (curM ? k("Sobra prevista neste mês", brl(curM.saved), curM.R ? Math.round(curM.saved / curM.R * 100) + "% da receita" : "") : k(py < nowY ? "Guardado no ano" : "Guardado até agora", brl(py < nowY ? totS : savedSoFar), ""));
+    k("Gasto médio por mês", M.noAvg ? "—" : brl(M.avgG), M.hist.length ? M.hist.length > 1 ? "média de " + M.hist.length + " meses normais" : "de 1 mês normal" : M.noAvg ? "aparece quando fechar um mês normal" : "") +
+    (curM ? k("Sobra prevista neste mês", brl(curM.saved), curM.R ? Math.round(curM.saved / curM.R * 100) + "% da receita" : "") : k(py < nowY ? "Guardado no ano" : "Sobra média por mês", brl(py < nowY ? totS : totS / 12), py > nowY && M.noAvg ? "antes do dia a dia" : ""));
 
   // gráfico vertical: toque num mês para ver o detalhe
   if (!selM || selM.slice(0, 4) !== String(py)) selM = py === nowY ? now : py + "-01";
   const mx = Math.max(1, ...months.map(m => Math.max(m.R, m.g))), sm = months.find(m => m.ym === selM);
-  $("chart").innerHTML = used.length ? `<div class="vbars">${months.map(m => `<button class="vb${m.ym === selM ? " sel" : ""}${m.fut ? " fut" : ""}" data-m="${m.ym}" aria-label="${mLong(m.ym)}"><span class="bars"><i class="r" style="height:${m.R / mx * 100}%"></i><i class="g" style="height:${m.g / mx * 100}%"></i></span><small>${MESES[+m.ym.slice(5, 7) - 1]}</small></button>`).join("")}</div>
+  $("chart").innerHTML = used.length ? `<div class="vbars">${months.map(m => `<button class="vb${m.ym === selM ? " sel" : ""}${m.fut ? " fut" : m.curr ? " now" : ""}" data-m="${m.ym}" aria-pressed="${m.ym === selM}" aria-label="${mLong(m.ym)}${m.fut || m.curr ? ", previsão" : ""}: receitas ${brl(m.R)}, gastos ${brl(m.g)}"><span class="bars"><i class="r" style="height:${Math.max(0, m.R / mx * 100)}%"></i><i class="g" style="height:${Math.max(0, m.g / mx * 100)}%"></i></span><small>${MESES[+m.ym.slice(5, 7) - 1]}</small></button>`).join("")}</div>
     <button class="vdet" data-mdet="${sm.ym}"><p>${mLong(sm.ym)}${sm.fut || sm.curr ? " (previsão)" : ""}${S.skip.includes(sm.ym) ? " · atípico" : ""}</p><div><small>Receitas</small><b class="pos">${brl(sm.R)}</b></div><div><small>Gastos</small><b>${brl(sm.g)}</b></div><div><small>${sm.saved < 0 ? "Faltou" : "Sobra"}</small><b class="${sm.saved < 0 ? "neg" : ""}">${brl(sm.saved)}</b></div><span class="vmore">Ver detalhes do mês ›</span></button>`
     : empty("Sem dados em " + py, "Lance receitas e gastos para ver o gráfico.");
 
@@ -462,15 +473,16 @@ function renderPlan(ap, M) {
   const comp = [["Contas fixas", avg(s => s.fix), "--fix"], ["Parcelas", avg(s => s.parc), "--parc"], ["Dia a dia", avg(s => s.var), "--var"]];
   const cT = sum(comp, c => c[1]), avgR = avg(s => s.R) || M.cur.R;
   $("comp").innerHTML = cT ? `<div style="padding:16px 16px 4px"><div class="stack">${comp.map(c => c[1] > 0 ? `<i style="flex:${c[1]};background:var(${c[2]})"></i>` : "").join("")}</div><div class="leg">${comp.map(c => `<span><i style="background:var(${c[2]})"></i>${c[0]}<b>${brl(c[1])}<small style="color:var(--mute);font-weight:500"> · ${avgR ? Math.round(c[1] / avgR * 100) + "% da receita" : Math.round(c[1] / cT * 100) + "%"}</small></b></span>`).join("")}</div></div>
-    <p class="note" style="padding-top:12px">${M.hist.length ? "Média por mês dos últimos " + M.hist.length + (M.hist.length > 1 ? " meses" : " mês") : M.curAtip ? "Valores de " + mLong(M.now).toLowerCase() + " (mês atípico, não usado nas previsões)" : "Valores do mês atual"}.</p>` : empty("Sem gastos ainda");
+    <p class="note" style="padding-top:12px">${M.hist.length ? (M.hist.length > 1 ? "Média por mês, em " + M.hist.length + " meses normais" : "Valores de 1 mês normal") : M.curAtip ? "Valores de " + mLong(M.now).toLowerCase() + " (mês atípico, não usado nas previsões)" : "Valores do mês atual"}.</p>` : empty("Sem gastos ainda");
 
   $("tips").innerHTML = tips(ap, M).map(t => `<div class="tip ${t[0]}"><div><b>${esc(t[1])}</b><p>${esc(t[2])}</p></div></div>`).join("");
 
   // categorias do ano
-  const cats = {}; let nM = 0;
-  for (const m of months) if (m.ym <= now && m.s.G > 0) { nM++; for (const [c, v] of Object.entries(m.s.cats)) cats[c] = (cats[c] || 0) + v; }
-  const cr = Object.entries(cats).sort((a, b) => b[1] - a[1]), cTot = sum(cr, c => c[1]) || 1;
-  $("ycats").innerHTML = cr.length ? cr.map(([c, v]) => catRow(c, v, cTot, brl(v / nM) + " por mês em média")).join("") : empty("Sem gastos em " + py);
+  const cats = {}, norms = months.filter(m => m.ym < now && !S.skip.includes(m.ym) && m.s.ps.some(p => p.kind === "var"));   // média: só meses fechados e normais
+  for (const m of months) if (m.ym <= now) for (const [c, v] of Object.entries(m.s.cats)) cats[c] = (cats[c] || 0) + v;
+  const cr = Object.entries(cats).sort((a, b) => b[1] - a[1]), cTot = sum(cr.filter(c => c[1] > 0), c => c[1]) || 1;
+  $("ycatS").hidden = $("ycats").hidden = py > nowY;
+  $("ycats").innerHTML = cr.length ? cr.map(([c, v]) => catRow(c, v, cTot, norms.length ? brl(sum(norms, m => m.s.cats[c] || 0) / norms.length) + " por mês em média" : "")).join("") : empty("Sem gastos em " + py);
 
   // compromissos futuros
   const fut = Array.from({ length: 6 }, (_, i) => { const ym = addM(now, i + 1), s = stats(ym, ap); return { ym, s, c: s.fix + s.parc }; });
@@ -479,7 +491,7 @@ function renderPlan(ap, M) {
   for (let i = 1; i <= 36; i++) { const ym = addM(now, i); if (ap.some(p => mOf(p) === ym && p.kind === "parc")) lastParc = ym; }
   $("future").innerHTML = `<p class="legend"><span class="sw fx"></span>Contas fixas <span class="sw pc"></span>Parcelas</p>` +
     fut.map(f => `<div class="hrow"><span>${ymLabel(f.ym)}</span><div class="hb"><i style="width:${f.s.fix / fmx * 100}%;background:var(--fix)"></i><i style="width:${f.s.parc / fmx * 100}%;background:var(--parc)"></i></div><em>${brl(f.c)}</em></div>`).join("") +
-    `<p class="note">${lastParc ? "Suas parcelas atuais terminam em " + ymLabel(lastParc) + "." : "Nenhuma parcela em aberto."}</p>`;
+    `<p class="note">${lastParc ? "Suas parcelas atuais terminam em " + ymLabel(lastParc) + "." : "Nenhuma parcela em aberto."} Não inclui compras à vista já feitas no cartão.</p>`;
 }
 
 /* ===================== diálogos ===================== */
@@ -677,7 +689,7 @@ $("filters").onclick = e => { const b = e.target.closest("[data-f]"); if (b) { f
 $("chart").onclick = e => {
   const d = e.target.closest("[data-mdet]"); if (d) return openMonth(d.dataset.mdet);
   const b = e.target.closest("[data-m]"); if (!b) return;
-  const again = selM === b.dataset.m; selM = b.dataset.m; render(); if (again) openMonth(selM);   // 2º toque no mesmo mês abre o detalhe
+  const again = selM === b.dataset.m; selM = b.dataset.m; render(); $("chart").querySelector(`[data-m="${selM}"]`)?.focus({ preventScroll: true }); if (again) openMonth(selM);   // 2º toque no mesmo mês abre o detalhe
 };
 
 /* ===================== detalhe do mês (Planejar) ===================== */
@@ -696,10 +708,10 @@ function renderMonth() {
   const inc = incOf(ym).slice().sort((a, b) => b.amount - a.amount);
   const incH = inc.map(r => li(esc(r.desc || "Receita"), `<span class="pos">${brl(r.amount)}</span>`, r.rec ? "Receita fixa" : ddmm(r.date))).join("");
   // composição
-  const comp = [["Contas fixas", s.fix, "--fix"], ["Parcelas", s.parc, "--parc"], ["Dia a dia", s.var, "--var"], ["Dia a dia previsto", estVar, "--var"]].filter(c => c[1] > 0);
-  const cT = sum(comp, c => c[1]);
-  const compH = cT ? `<div class="stack big">${comp.map(c => `<i style="flex:${c[1]};background:var(${c[2]})${c[0].includes("previsto") ? ";opacity:.35" : ""}"></i>`).join("")}</div>` +
-    comp.map(c => li(`<i class="dot" style="background:var(${c[2]})${c[0].includes("previsto") ? ";opacity:.35" : ""}"></i>${c[0]}`, brl(c[1]), Math.round(c[1] / cT * 100) + "% dos gastos" + (s.R ? " · " + Math.round(c[1] / s.R * 100) + "% da receita" : ""))).join("") : "";
+  const comp = [["Contas fixas", s.fix, "--fix"], ["Parcelas", s.parc, "--parc"], ["Dia a dia", s.var, "--var"], ["Dia a dia previsto", estVar, "--var"]].filter(c => Math.abs(c[1]) >= .005);
+  const cT = sum(comp.filter(c => c[1] > 0), c => c[1]);
+  const compH = cT ? `<div class="stack big">${comp.filter(c => c[1] > 0).map(c => `<i style="flex:${c[1]};background:var(${c[2]})${c[0].includes("previsto") ? ";opacity:.35" : ""}"></i>`).join("")}</div>` +
+    comp.map(c => li(`<i class="dot" style="background:var(${c[2]})${c[0].includes("previsto") ? ";opacity:.35" : ""}"></i>${c[0]}`, brl(c[1]), c[1] < 0 ? "estornos maiores que as compras" : Math.round(c[1] / cT * 100) + "% dos gastos" + (s.R ? " · " + Math.round(c[1] / s.R * 100) + "% da receita" : ""))).join("") : "";
   // faturas por cartão
   const cards = S.cards.filter(c => !c.ben).map(c => ({ c, ps: s.ps.filter(p => p.card === c) })).filter(x => x.ps.length);
   const cardH = cards.map(({ c, ps }) => `<button class="mli link" data-mcard="${esc(c.id)}"><span><b>Fatura ${esc(c.name)}</b><small>vence ${ddmm(dueDate(c, addM(ym, 1)))} · ${ps.length} lançamento${ps.length > 1 ? "s" : ""}${isPaid(c, addM(ym, 1)) ? " · paga ✓" : ""}</small></span><em>${brl(sum(ps, p => p.v))} ›</em></button>`).join("") +
@@ -709,11 +721,11 @@ function renderMonth() {
   const parcs = s.ps.filter(p => p.kind === "parc").sort(byAmt);
   const parcH = parcs.map(p => li(esc(p.it.desc || p.it.cat), brl(p.v), `${p.i}ª de ${p.n}${p.i === p.n ? " · última" : " · termina em " + ymLabel(addM(ym, p.n - p.i))}`)).join("");
   // categorias e maiores gastos
-  const cats = Object.entries(s.cats).filter(c => c[1] > 0).sort((a, b) => b[1] - a[1]), catT = sum(cats, c => c[1]) || 1;
+  const cats = Object.entries(s.cats).filter(c => Math.abs(c[1]) >= .005).sort((a, b) => b[1] - a[1]), catT = sum(cats.filter(c => c[1] > 0), c => c[1]) || 1;
   const catH = cats.map(([c, v]) => catRow(c, v, catT)).join("");
   const top = s.ps.filter(p => p.kind === "var").sort(byAmt).slice(0, 5);
   const topH = top.map(p => li(esc(p.it.desc || p.it.cat), brl(p.v), ddmm(p.date) + " · " + esc(p.it.cat) + (p.card ? " · " + esc(p.card.name) : ""))).join("");
-  const pct = s.R ? Math.min(100, g / s.R * 100) : 100;
+  const pct = s.R ? Math.max(0, Math.min(100, g / s.R * 100)) : g > 0 ? 100 : 0;
   $("mbody").innerHTML = `
     <div class="mnav"><button type="button" data-mstep="-1" aria-label="Mês anterior">‹</button><div><h3>${mLong(ym)} ${ym.slice(0, 4)}</h3><span class="mtag ${fut ? "f" : isNow ? "n" : "r"}">${tag}</span></div><button type="button" data-mstep="1" aria-label="Próximo mês">›</button></div>
     <div class="mhero">
@@ -723,7 +735,7 @@ function renderMonth() {
       <div class="mrow"><span>Recebe <b class="pos">${brl(s.R)}</b></span><span>Gasta <b>${brl(g)}</b></span></div>
       ${s.R ? `<p>Os gastos ${fut || isNow ? "devem usar" : "usaram"} ${Math.round(g / s.R * 100)}% da receita.</p>` : ""}
       ${avgRef && Math.abs(diff) >= 3 && !S.skip.includes(ym) ? `<p>${diff > 0 ? "▲ " + Math.round(diff) + "% acima" : "▼ " + Math.round(-diff) + "% abaixo"} da sua média de ${brl(avgRef)} por mês.</p>` : ""}
-      ${estVar > 0 ? `<p>Inclui ${brl(estVar)} de dia a dia previsto pela sua média${isNow ? " e pelo ritmo do mês" : ""}.</p>` : ""}
+      ${estVar > 0 ? `<p>Inclui ${brl(estVar)} de dia a dia previsto ${M.hist.length ? "pela sua média" + (isNow ? ", nos dias que faltam" : "") : "pelo ritmo do mês"}.</p>` : fut && M.noAvg ? `<p>Ainda sem mercado, transporte e lazer: falta fechar um mês normal para ter a média.</p>` : ""}
     </div>
     ${sec("Para onde vai o dinheiro", brl(g), compH)}
     ${sec("Receitas", brl(s.R), incH)}
@@ -808,15 +820,16 @@ $("bbody").addEventListener("click", e => {
 });
 $("mdlg").addEventListener("click", e => {
   const st = e.target.closest("[data-mstep]");
-  if (st) { detM = addM(detM, +st.dataset.mstep); selM = detM; py = +detM.slice(0, 4); render(); renderMonth(); $("mdlg").scrollTop = 0; return; }
+  if (st) { detM = addM(detM, +st.dataset.mstep); selM = detM; py = +detM.slice(0, 4); render(); renderMonth(); $("mdlg").scrollTop = 0; $("mbody").querySelector(`[data-mstep="${st.dataset.mstep}"]`)?.focus({ preventScroll: true }); return; }
   const c = e.target.closest("[data-mcard]");
   if (c) { $("mdlg").close(); filter = "f:" + c.dataset.mcard; cur = detM; setView("list"); }
 });
 $("mdlg").onchange = e => {
   const t = e.target.closest("[data-atip]"); if (!t) return;
   const ym = t.dataset.atip; S.skip = S.skip.filter(x => x !== ym); if (t.checked) S.skip.push(ym);
-  save(); renderMonth(); toast(ymLabel(ym) + (t.checked ? " fora da média" : " volta para a média"));
+  save(); renderMonth(); $("mbody").querySelector("[data-atip]")?.focus({ preventScroll: true }); toast(ymLabel(ym) + (t.checked ? " fora da média" : " volta para a média"));
 };
+$("pHero").addEventListener("toggle", e => { yOpen = e.target.open; }, true);
 $("mlist").onclick = () => { $("mdlg").close(); filter = "all"; cur = detM; setView("list"); };
 $("homeImp").onclick = () => $("mImport").click();
 $("seeAll").onclick = () => { filter = "all"; setView("list"); };
@@ -990,8 +1003,8 @@ function tips(ap, M) {
   if (R) {
     const sobra = R - M.curProj, pct = sobra / R * 100, meta = R * 0.2;
     if (sobra < 0) out.push(["bad", "Previsão de fechar o mês no vermelho", "No ritmo atual você gasta " + brl(-sobra) + " a mais do que recebe este mês. Segure os gastos variáveis até o fim do mês."]);
-    else if (pct < 20) out.push(["warn", "Você deve guardar " + Math.round(pct) + "% da receita", "Uma meta comum é guardar 20% (" + brl(meta) + " por mês). Faltam " + brl(meta - sobra) + " por mês para chegar lá."]);
-    else out.push(["good", "Previsão de guardar " + Math.round(pct) + "% da receita", "Você está acima da meta de 20%. Que tal separar " + brl(sobra) + " logo no início do mês?"]);
+    else if (pct < 20) out.push(["warn", "Este mês deve sobrar " + Math.round(pct) + "% da receita", "Uma meta comum é guardar 20% (" + brl(meta) + " neste mês). Faltam " + brl(meta - sobra) + " para chegar lá."]);
+    else out.push(["good", "Este mês deve sobrar " + Math.round(pct) + "% da receita", "Está acima da meta comum de 20%. Se o mês fechar assim, sobram " + brl(sobra) + "."]);
   }
 
   // categoria que mais pesa
@@ -1000,7 +1013,8 @@ function tips(ap, M) {
   const cats = {};
   for (const s of base) for (const [c, v] of Object.entries(vc(s))) cats[c] = (cats[c] || 0) + v / base.length;
   const top = Object.entries(cats).sort((a, b) => b[1] - a[1]), tot = sum(top, c => c[1]) || 1;
-  if (top[0]) {
+  if (top[0] && !M.hist.length) out.push(["info", top[0][0] + " é onde você mais gastou no dia a dia", "Em " + mLong(now).toLowerCase() + " foram " + brl(top[0][1]) + (M.curAtip ? " (mês atípico)" : "") + ". A sugestão de economia aparece quando fechar um mês normal."]);
+  else if (top[0]) {
     const [c, v] = top[0], cut = v * 0.15;
     out.push(["info", c + " é onde você mais gasta no dia a dia", brl(v) + " por mês em média (" + Math.round(v / tot * 100) + "% dos gastos variáveis). Reduzir 15% economizaria " + brl(cut) + " por mês, " + brl(cut * 12) + " por ano." +
       (top[1] ? " Depois vem " + top[1][0] + ", com " + brl(top[1][1]) + " por mês." : "")]);
@@ -1011,7 +1025,7 @@ function tips(ap, M) {
     if (a > 0 && v > a * 1.25 && v - a > 50) out.push(["warn", c + " acima da média", "Este mês já são " + brl(v) + ", " + brl(v - a) + " a mais que a sua média de " + brl(a) + "."]);
   }
   // contas fixas
-  const fixed = S.items.filter(x => x.rec && (!x.to || x.to >= now) && !cardOf(x.pay)?.ben);
+  const fixed = S.items.filter(x => x.rec && x.date.slice(0, 7) <= now && (!x.to || x.to >= now) && !cardOf(x.pay)?.ben);
   const fixT = sum(fixed, x => x.amount);
   if (fixed.length) {
     const subs = fixed.filter(x => /Lazer|Outros|Educação/.test(x.cat));
