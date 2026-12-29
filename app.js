@@ -3,7 +3,7 @@
 /* ===================== versão ===================== */
 // Se a página (index.html) e este código forem de versões diferentes (cache do iPhone),
 // recarrega buscando tudo de novo em vez de quebrar.
-const VERSION = "28";
+const VERSION = "29";
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
 const pageV = document.querySelector('meta[name="app-version"]')?.content;
 if (pageV !== VERSION) {
@@ -1666,17 +1666,18 @@ const AP_FX = /US\$|\bUSD\b|\bEUR\b|€|£|\bGBP\b|\bARS\b/i;
 let apR = [];
 /* cada linha: data e hora;valor;estabelecimento;cartão */
 function apParse(text) {
-  const rows = [], seen = {}; let bad = 0;
+  const rows = [], seen = {}; let bad = 0, test = 0;
   for (const l of String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/)) {
     if (!l.trim()) continue;
     const c = l.split(";").map(x => x.replace(/\s+/g, " ").trim()), date = parseDate(c[0]) || lineDate(c[0], "")?.date || "";
     if (c.length < 3 || !/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(date)) { bad++; continue; }
     const card = c.length > 3 ? c[c.length - 1] : "", shop = c.slice(2, c.length > 3 ? -1 : undefined).join(" ").trim();
+    if (!c[1] && !shop && !card) { test++; continue; }         // automação rodada à mão, sem compra
     const fx = AP_FX.test(c[1]), v = fx ? NaN : Math.abs(parseAmt(c[1].replace(/[^\d.,-]/g, ""))), hm = c[0].match(/(\d{1,2}):(\d{2})/);
     let key = [c[0], c[1], nk(shop), nk(card)].join("|"); seen[key] = (seen[key] || 0) + 1; if (seen[key] > 1) key += "#" + seen[key];
     rows.push({ date, min: hm ? +hm[1] * 60 + +hm[2] : null, v: v > 0 ? v : NaN, raw: c[1], fx, desc: shop || "Compra no Apple Pay", card, ck: nk(card), key });
   }
-  return { rows, bad };
+  return { rows, bad, test };
 }
 const apValid = p => p === "-" || !!cardOf(p) || CASH.some(c => c[0] === p);
 function apPay(ck) {                                       // cartão da Carteira → cartão do app
@@ -1689,11 +1690,12 @@ function openAp() {
   apR = []; $("apTxt").value = ""; $("apFile").value = ""; $("apMsg").textContent = ""; $("apIn").hidden = false; $("apOut").innerHTML = ""; $("apBtn").hidden = true;
   openD("apdlg");
 }
-function apLoad(text) {
+function apLoad(text, from) {
   const say = t => { $("apMsg").textContent = t; };
-  if (!String(text || "").trim()) return say("Não há nada copiado. Rode o atalho “Atualizar Gastos” e tente de novo.");
-  const { rows, bad } = apParse(text), seen = new Set(S.apSeen);
-  if (!rows.length) return say("O que foi copiado não parece a lista do Apple Pay. Rode o atalho “Atualizar Gastos” e tente de novo.");
+  if (!String(text || "").trim()) return say(from === "file" ? "Esse arquivo está vazio: ainda não há compras anotadas." : "Não chegou nenhum texto. Se você ainda não fez compras, é normal. Se já fez, use “Escolher o arquivo”.");
+  const { rows, bad, test } = apParse(text), seen = new Set(S.apSeen);
+  if (!rows.length && test) return say("O arquivo só tem o registro de teste, sem compra. Pague algo aproximando o iPhone e tente de novo.");
+  if (!rows.length) return say("Isto não parece a lista de compras. Esperado: data;valor;loja;cartão. Chegou: “" + String(text).trim().split(/\r?\n/)[0].slice(0, 90) + "”");
   apR = rows.filter(r => !seen.has(r.key));
   if (!apR.length) { S.apLast = Date.now(); save(); return say("Tudo em dia: nenhuma compra nova." + (bad ? " " + bad + " linha(s) não puderam ser lidas." : "")); }
   // recusada e passada de novo: mesmo valor, loja e cartão em até 5 minutos
@@ -1752,11 +1754,18 @@ $("apBtn").onclick = () => {
 $("apPaste").onclick = async () => {
   let t;
   try { t = await navigator.clipboard.readText(); }
-  catch (e) { $("apMsg").textContent = "O iPhone não liberou a colagem. Toque de novo e confirme em Colar, ou use as outras formas abaixo."; return; }
+  catch (e) { $("apMsg").textContent = "O iPhone não entregou o que foi copiado. Use “Escolher o arquivo”, ou segure o dedo no campo abaixo e toque em Colar."; return; }
   apLoad(t);
 };
 $("apTxt").oninput = () => { if ($("apTxt").value.trim()) apLoad($("apTxt").value); };
-$("apFile").onchange = async e => { const f = e.target.files[0]; if (f) apLoad(await f.text()); };
+const apRead = async f => {
+  try { const b = await f.arrayBuffer(), u = new Uint8Array(b), enc = u[0] === 255 && u[1] === 254 ? "utf-16le" : u[0] === 254 && u[1] === 255 ? "utf-16be" : "utf-8"; apLoad(new TextDecoder(enc).decode(b), "file"); }
+  catch (e) { $("apMsg").textContent = "Não consegui abrir esse arquivo. Se ele está no iCloud, abra-o uma vez no app Arquivos e tente de novo."; }
+};
+$("apFile").onclick = e => { e.target.value = ""; };                            // permite escolher o mesmo arquivo de novo
+$("apFile").onchange = e => { const f = e.target.files[0]; e.target.blur(); if (f) apRead(f); };
+// o atalho às vezes copia o arquivo em vez do texto
+$("apTxt").addEventListener("paste", e => { const f = e.clipboardData?.files?.[0]; if (f && !e.clipboardData.getData("text")) { e.preventDefault(); apRead(f); } });
 function openHelp() {
   const ks = Object.keys(S.apMap).filter(k => k && apValid(S.apMap[k]));
   $("apMaps").innerHTML = ks.length ? `<p class="glbl">Cartões já ligados</p><div class="group aplk">${ks.map(k => `<label class="fld aps"><span>${esc(k)}</span>${apSel(k, S.apMap[k])}</label>`).join("")}</div>` : "";

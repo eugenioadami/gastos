@@ -15,9 +15,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
-<meta name="app-version" content="28">
-<link rel="stylesheet" href="style.css?v=28">
-<script src="rescue.js?v=28"></script>
+<meta name="app-version" content="29">
+<link rel="stylesheet" href="style.css?v=29">
+<script src="rescue.js?v=29"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -198,7 +198,7 @@
     <button class="row wipe" id="mWipe"><span>Apagar todos os lançamentos</span></button>
   </div>
   <input type="file" id="restoreFile" accept=".json,application/json" hidden>
-  <p class="hint center">Seus dados ficam só neste iPhone · versão 28</p>
+  <p class="hint center">Seus dados ficam só neste iPhone · versão 29</p>
   <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Fechar</button></div>
 </dialog>
 
@@ -327,13 +327,12 @@
   <div class="grab"></div>
   <h3 id="apT">Compras do Apple Pay</h3>
   <div id="apIn">
-    <p class="hint">Rode antes o atalho <b>Atualizar Gastos</b>. Depois toque em Colar e, se o iPhone perguntar, em <b>Colar</b> de novo.</p>
-    <button type="button" class="btn pri wide" id="apPaste">Colar compras</button>
+    <p class="hint">Escolha o arquivo <b>gastos-applepay.txt</b>, na pasta em que o Atalhos salva as compras. O que já entrou não entra de novo.</p>
+    <label class="btn pri wide apfile">Escolher o arquivo<input type="file" id="apFile"></label>
     <p class="hint card" id="apMsg" role="status"></p>
-    <details class="idet"><summary>Não funcionou? Outras formas</summary><div class="bmb">
-      <label class="fld"><span>Cole aqui (segure o dedo no campo e toque em Colar)</span><textarea id="apTxt" rows="3" autocomplete="off" spellcheck="false"></textarea></label>
-      <label class="fld"><span>Ou escolha o arquivo gastos-applepay.txt</span><input type="file" id="apFile" accept=".txt,text/plain"></label>
-    </div></details>
+    <p class="glbl">Ou cole o que o atalho copiou</p>
+    <button type="button" class="btn ghost wide" id="apPaste">Colar compras</button>
+    <label class="fld"><span>Se o botão não colar: segure o dedo no campo e toque em Colar</span><textarea id="apTxt" rows="2" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>
     <button type="button" class="link" id="apHelp">Como configurar no iPhone</button>
   </div>
   <div id="apOut"></div>
@@ -363,7 +362,7 @@
       <li>Adicione o atalho à tela de início, ao lado do Gastos.</li>
     </ol></div>
   <div class="hcard"><h4><i>3</i>No dia a dia</h4>
-    <p class="hint">Toque em <b>Atualizar Gastos</b> e, aqui no app, em <b>Compras do Apple Pay</b>. Pode repetir quando quiser: o que já entrou não entra de novo.</p></div>
+    <p class="hint">Toque em <b>Atualizar Gastos</b> e, aqui no app, em <b>Compras do Apple Pay</b>. Se a colagem falhar, use <b>Escolher o arquivo</b>, que não precisa do atalho. Pode repetir quando quiser: o que já entrou não entra de novo.</p></div>
   <p class="hint">Teste com uma compra pequena na maquininha. Rodar a automação à mão deixa os campos vazios. Compras com o cartão físico não passam pelo Apple Pay: elas chegam pela fatura.</p>
   <div id="apMaps"></div>
   <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Fechar</button><button type="button" class="btn pri" id="hGo">Já configurei</button></div>
@@ -377,6 +376,6 @@
   <div class="sheet-acts"><button type="button" class="btn ghost" id="qno">Cancelar</button><button type="button" class="btn pri" id="qyes">Confirmar</button></div>
 </dialog>
 
-<script src="app.js?v=28"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>
