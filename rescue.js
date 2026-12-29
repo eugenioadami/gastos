@@ -17,12 +17,12 @@
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
   }
   async function hardReload() {
-    try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
     try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.update(); } catch (e) {}
     location.replace(location.pathname + "?r=" + Date.now());
   }
   function show(err, title, text) {
     if (shown) return; shown = true;
+    document.querySelectorAll("dialog[open]").forEach(d => d.close());      // senão a tela de erro fica atrás da janela aberta
     const detail = String(err && (err.stack || err.message) || err || "").slice(0, 1500);
     const el = document.createElement("div");
     el.setAttribute("role", "alertdialog");

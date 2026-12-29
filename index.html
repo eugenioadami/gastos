@@ -15,9 +15,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
-<meta name="app-version" content="26">
-<link rel="stylesheet" href="style.css?v=26">
-<script src="rescue.js?v=26"></script>
+<meta name="app-version" content="27">
+<link rel="stylesheet" href="style.css?v=27">
+<script src="rescue.js?v=27"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -70,7 +70,7 @@
     <div class="sec"><h2>Para onde foi o dinheiro</h2></div>
     <div class="panel" id="cats"></div>
 
-    <div class="sec"><h2>Últimos lançamentos</h2><button class="link" id="seeAll">Ver todos</button></div>
+    <div class="sec"><h2>Últimos lançamentos</h2><span class="lks"><button class="link" id="homeImp">Importar</button><button class="link" id="seeAll">Ver todos</button></span></div>
     <div class="panel" id="recent"></div>
   </section>
 
@@ -180,21 +180,24 @@
 <dialog id="setdlg" class="sheet">
   <div class="grab"></div>
   <h3>Ajustes</h3>
+  <p class="glbl">Todo mês</p>
+  <div class="group">
+    <button class="row" id="mImport"><span>Importar fatura ou extrato</span><svg><use href="#i-chev"/></svg></button>
+    <button class="row" id="mImps"><span>Importações feitas (excluir)</span><svg><use href="#i-chev"/></svg></button>
+  </div>
   <p class="glbl">Cartões</p>
   <div class="group" id="setCards"></div>
   <p class="glbl">Receitas e contas fixas</p>
   <div class="group" id="setRec"></div>
   <p class="glbl">Dados</p>
   <div class="group">
-    <button class="row" id="mImport"><span>Importar fatura ou extrato</span><svg><use href="#i-chev"/></svg></button>
-    <button class="row" id="mImps"><span>Importações feitas (excluir)</span><svg><use href="#i-chev"/></svg></button>
     <button class="row" id="mHelp"><span>Registrar compras do Apple Pay</span><svg><use href="#i-chev"/></svg></button>
     <button class="row" id="mExport"><span>Fazer backup</span><small id="bkInfo"></small><svg><use href="#i-chev"/></svg></button>
     <button class="row" id="mRestore"><span>Restaurar backup</span><svg><use href="#i-chev"/></svg></button>
     <button class="row wipe" id="mWipe"><span>Apagar todos os lançamentos</span></button>
   </div>
   <input type="file" id="restoreFile" accept=".json,application/json" hidden>
-  <p class="hint center">Seus dados ficam só neste iPhone · versão 26</p>
+  <p class="hint center">Seus dados ficam só neste iPhone · versão 27</p>
   <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Fechar</button></div>
 </dialog>
 
@@ -203,6 +206,13 @@
   <div class="grab"></div>
   <div id="mbody"></div>
   <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Fechar</button><button type="button" class="btn pri" id="mlist">Ver lançamentos</button></div>
+</dialog>
+
+<!-- Como chegamos nesse valor -->
+<dialog id="bdlg" class="sheet mdlg" aria-label="Como chegamos nesse valor">
+  <div class="grab"></div>
+  <div id="bbody"></div>
+  <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Fechar</button></div>
 </dialog>
 
 <!-- Importações feitas -->
@@ -281,25 +291,32 @@
   <form id="iform">
     <div class="grab"></div>
     <h3>Importar</h3>
-    <div class="seg" id="iseg" role="tablist">
-      <button type="button" data-m="card" role="tab" aria-selected="true">Fatura do cartão</button>
-      <button type="button" data-m="conta" role="tab" aria-selected="false">Extrato da conta</button>
+    <label class="fld"><span>Escolha o arquivo do banco</span><input id="i-file" type="file" accept=".pdf,.csv,.ofx,.txt,application/pdf,text/csv,text/plain"></label>
+    <p class="hint" id="ihint">PDF, CSV ou OFX. O app descobre se é fatura ou extrato e mostra tudo antes de gravar.</p>
+    <p id="iprev" class="hint card" role="status"></p>
+    <div id="iafter" hidden>
+      <details class="idet" id="iopts"><summary><span id="iwhat"></span><i>Trocar</i></summary>
+        <div class="bmb">
+          <div class="seg" id="iseg" role="tablist">
+            <button type="button" data-m="card" role="tab" aria-selected="true">Fatura do cartão</button>
+            <button type="button" data-m="conta" role="tab" aria-selected="false">Extrato da conta</button>
+          </div>
+          <div id="iCardWrap">
+            <label class="fld"><span>Cartão</span><select id="i-card"></select></label>
+            <label class="fld"><span>Em qual fatura lançar</span><select id="i-fat"></select></label>
+          </div>
+        </div>
+      </details>
+      <div id="iTotWrap">
+        <label class="fld"><span>Total da fatura no app do banco</span><input id="i-tot" inputmode="decimal" autocomplete="off" placeholder="Ex.: 1.234,56"></label>
+        <p class="hint" id="totHint"></p>
+      </div>
+      <div id="irec"></div>
+      <div id="ilines"></div>
+      <div id="iMeWrap" hidden>
+        <label class="fld"><span>Seu nome no banco (opcional, acha transferências entre suas contas)</span><input id="i-me" autocomplete="off" placeholder="Nome e sobrenome. Fica só neste aparelho"></label>
+      </div>
     </div>
-    <p class="hint" id="ihint" style="margin-top:12px"></p>
-    <label class="fld"><span>Arquivo (PDF, CSV ou OFX)</span><input id="i-file" type="file" accept=".pdf,.csv,.ofx,.txt,application/pdf,text/csv,text/plain"></label>
-    <div id="iCardWrap">
-      <label class="fld"><span>Cartão</span><select id="i-card"></select></label>
-      <label class="fld"><span>Em qual fatura lançar</span><select id="i-fat"></select></label>
-      <label class="fld"><span>Total da fatura no app do banco</span><input id="i-tot" inputmode="decimal" autocomplete="off" placeholder="Ex.: 1.234,56"></label>
-      <p class="hint" id="totHint"></p>
-    </div>
-    <div id="iMeWrap" hidden>
-      <label class="fld"><span>Seu nome no banco (para achar transferências entre suas contas)</span><input id="i-me" autocomplete="off" placeholder="Nome e sobrenome. Fica só neste aparelho"></label>
-    </div>
-    <p id="iprev" class="hint card"></p>
-    <div id="irec"></div>
-    <div id="iask"></div>
-    <details id="idet" class="idet" hidden><summary id="isum"></summary><div id="ilines"></div></details>
     <div class="sheet-acts"><button type="button" class="btn ghost" data-close>Cancelar</button><button type="submit" class="btn pri" id="ibtn" disabled>Importar</button></div>
   </form>
 </dialog>
@@ -326,6 +343,6 @@
   <div class="sheet-acts"><button type="button" class="btn ghost" id="qno">Cancelar</button><button type="button" class="btn pri" id="qyes">Confirmar</button></div>
 </dialog>
 
-<script src="app.js?v=26"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>
